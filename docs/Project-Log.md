@@ -17,3 +17,5 @@
 - Added public-repository security/notices, a deterministic platform release builder, and separate macOS/Windows archive checks.
 - Released v0.2.1 with an explicit `resolvedApprovalPolicy=never` guard, preserving silence for Full Access even when the resolved reviewer field is `user`.
 - Re-ran the full 10-check package suite, plugin validation, macOS 3.9 compile/self-test, JSON parsing, ZIP integrity checks, and one live `paymentsuccess` completion push.
+- Published the source as the public GitHub repository `Erica1029/codex-bark-notifier` on `main`.
+- Published GitHub Release `v0.2.1` with verified macOS and Windows ZIP assets, step-by-step platform guides, contribution guidance, and a GitHub Actions test matrix.
