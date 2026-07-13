@@ -19,3 +19,4 @@
 - Re-ran the full 10-check package suite, plugin validation, macOS 3.9 compile/self-test, JSON parsing, ZIP integrity checks, and one live `paymentsuccess` completion push.
 - Published the source as the public GitHub repository `Erica1029/codex-bark-notifier` on `main`.
 - Published GitHub Release `v0.2.1` with verified macOS and Windows ZIP assets, step-by-step platform guides, contribution guidance, and a GitHub Actions test matrix.
+- Added explicit attribution to Finb and Bark contributors, accurately describing this project as an independent integration with Bark's documented HTTP push interface rather than a modification of Bark source code.

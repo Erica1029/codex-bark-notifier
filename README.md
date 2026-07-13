@@ -135,6 +135,12 @@ codex plugin add codex-bark-notifier@codex-bark-portable
 
 本项目为非官方社区工具，与 OpenAI 无隶属或背书关系。Codex、ChatGPT 名称及随包提供的 Codex 图标属于其各自权利人；图标不包含在 MIT 授权范围内。详见 [NOTICE.md](NOTICE.md) 和 [OpenAI Brand Guidelines](https://openai.com/brand/)。
 
+## 致谢
+
+感谢 [Finb](https://github.com/Finb) 及所有贡献者创建和维护 [Bark](https://github.com/Finb/Bark)。本项目使用 Bark 文档公开的推送接口，为 Codex 补充一键配置、任务状态识别和跨平台通知脚本。
+
+本项目没有修改、复制或重新分发 Bark 的源码，因此准确的表述是“与 Bark 集成”，而不是“基于 Bark 源码修改”。Bark 采用 MIT License，并由其原作者和贡献者独立维护；本项目与 Bark 项目及维护者没有隶属或背书关系。
+
 源码使用 [MIT License](LICENSE)。
 
 欢迎贡献前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
