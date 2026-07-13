@@ -1,0 +1,17 @@
+{
+  "description": "Template installed by setup-macos.py after replacing the runtime path.",
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 __RUNTIME_PATH__ permission-request",
+            "timeout": 5,
+            "statusMessage": "Checking approval state"
+          }
+        ]
+      }
+    ]
+  }
+}

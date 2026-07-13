@@ -1,0 +1,17 @@
+{
+  "description": "Template installed by setup-windows.ps1 after replacing the runtime path.",
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"__RUNTIME_PATH__\" permission-request",
+            "timeout": 5,
+            "statusMessage": "Checking approval state"
+          }
+        ]
+      }
+    ]
+  }
+}

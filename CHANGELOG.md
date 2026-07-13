@@ -1,0 +1,25 @@
+# Changelog
+
+## 0.2.1 - 2026-07-13
+
+- Made Full Access explicit in the approval filter: `resolvedApprovalPolicy=never` never sends an approval alert.
+- Kept `Approve for me` / Auto-review silent; only a confirmed `user` reviewer can trigger `healthnotification`.
+- Made the test suite compatible with the older Python bundled by macOS.
+- Added step-by-step macOS and Windows installation guides plus GitHub Actions package tests.
+
+## 0.2.0 - 2026-07-13
+
+- Changed approval alerts to fire only when the current Codex Desktop task is positively identified as waiting for the human reviewer.
+- Kept `Approve for me`, Full access, bypass, and unknown reviewer states silent.
+- Preserved all existing Codex permission and reviewer settings during installation.
+- Shortened every notification to project name plus status so the full message fits on the lock screen.
+- Added platform-specific macOS and Windows release archives and public-repository safety documentation.
+
+## 0.1.0 - 2026-07-13
+
+- Added Windows-first one-click setup using PowerShell and user-scoped DPAPI secret storage.
+- Added macOS setup using Python and macOS Keychain.
+- Added completion, reply-needed, and permission-request Bark alerts.
+- Added `paymentsuccess` and `healthnotification` sound mapping.
+- Added `chatgpt://` handoff, icon caching, deduplication, config backups, and existing-notify forwarding.
+- Added a local Codex marketplace and setup/diagnostic Skill.

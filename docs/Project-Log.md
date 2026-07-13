@@ -1,0 +1,19 @@
+# Project Log
+
+## 2026-07-13
+
+- Initialized a Lite Project and local Codex marketplace scaffold.
+- Verified current Codex plugin hook discovery, `${PLUGIN_ROOT}`/`${PLUGIN_DATA}`, hook trust, user-level `notify`, and `on-request` approval behavior against current official documentation and the local Codex installation.
+- Implemented a dependency-free Windows PowerShell 5.1 runtime and installer using user-scoped DPAPI.
+- Implemented the macOS Python/Keychain runtime and installer.
+- Added config backups, existing-notify forwarding, Hook merging, icon caching, redaction, deduplication, `chatgpt://`, and distinct Bark sounds.
+- Passed package structure, JSON, secret scan, shared behavior, PowerShell delimiter, macOS config-mutator, macOS self-test, and Bark form-contract checks.
+- Added and installed the local marketplace/plugin successfully in an isolated `CODEX_HOME`.
+- Produced the versioned ZIP, verified compressed-data integrity, and confirmed it contains no AppleDouble, cache, or bytecode files.
+- Windows real-machine end-to-end acceptance remains open because PowerShell is unavailable on the development Mac.
+- Implemented v0.2 approval filtering: only a task positively resolved to the human reviewer sends Bark; `auto_review`, Full access/bypass, and unknown reviewer states stay silent.
+- Removed installer mutations of `approval_policy` and `approvals_reviewer`; all Codex task permission settings are now preserved.
+- Shortened completion, reply, and approval notifications to project name plus status.
+- Added public-repository security/notices, a deterministic platform release builder, and separate macOS/Windows archive checks.
+- Released v0.2.1 with an explicit `resolvedApprovalPolicy=never` guard, preserving silence for Full Access even when the resolved reviewer field is `user`.
+- Re-ran the full 10-check package suite, plugin validation, macOS 3.9 compile/self-test, JSON parsing, ZIP integrity checks, and one live `paymentsuccess` completion push.

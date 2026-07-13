@@ -1,0 +1,27 @@
+{
+  "name": "codex-bark-notifier",
+  "version": "0.2.1",
+  "description": "Send Bark alerts when Codex completes work or truly needs manual attention.",
+  "author": {
+    "name": "Eric Liu"
+  },
+  "license": "MIT",
+  "keywords": ["codex", "bark", "notifications", "remote", "windows", "macos"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Codex Bark Notifier",
+    "shortDescription": "Bark alerts for completed work and manual approvals",
+    "longDescription": "Configure Codex to send Bark notifications for completed tasks, questions, and confirmed human approval requests, while preserving each task's Codex permission mode and using platform-native secret storage.",
+    "developerName": "Eric Liu",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Write"],
+    "defaultPrompt": [
+      "Set up Codex Bark notifications on this computer",
+      "Check my Codex Bark notification setup",
+      "Send Bark completion and approval test alerts"
+    ],
+    "brandColor": "#10A37F",
+    "composerIcon": "./assets/codex-icon.png",
+    "logo": "./assets/codex-icon.png"
+  }
+}

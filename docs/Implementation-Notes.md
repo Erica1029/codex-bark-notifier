@@ -1,0 +1,47 @@
+# Implementation Notes
+
+## Runtime contract
+
+- Codex `notify` invokes the configured command and appends one JSON payload argument.
+- `PermissionRequest` Hook sends JSON on stdin and must not return an approval decision.
+- Bark failures are fail-open and never block Codex.
+- Notification bodies redact URLs and obvious token/password assignments.
+- Event deduplication uses available session/thread, turn, and tool identifiers.
+- Notification copy is limited to the project-directory name and one status phrase.
+
+## Manual approval filter
+
+- A `PermissionRequest` event alone does not prove that a person must act; Codex auto-review can receive the same event.
+- The runtime maps the Hook's session ID to the newest Codex Desktop log entry and reads both `resolvedApprovalPolicy` and `resolvedApprovalsReviewer`.
+- `resolvedApprovalPolicy=never` (Full access), any non-`user` reviewer, or a missing reviewer fails closed without a Bark approval alert.
+- It sends only for the exact value `user`.
+- `auto_review`, `dontAsk`, `bypassPermissions`, missing logs, unknown reviewers, and parse failures are silent.
+- The filter never returns an approval decision and never changes Codex's permission configuration.
+
+## Windows
+
+- Runtime: Windows PowerShell 5.1 (`powershell.exe`).
+- Secret: DPAPI via `ConvertFrom-SecureString`, scoped to the current Windows user.
+- Config and Hook JSON are written as UTF-8 without BOM for Codex parser compatibility.
+- Paths: `%CODEX_HOME%` when defined, otherwise `%USERPROFILE%\.codex`.
+- The installer backs up config and hooks, merges the permission hook, and captures a JSON-compatible existing `notify` array for best-effort forwarding.
+- Reviewer lookup checks common user-scoped Codex Desktop log locations under `%LOCALAPPDATA%` and `%APPDATA%`; `CODEX_BARK_LOG_ROOT` can override the root for diagnostics.
+
+## macOS
+
+- Runtime: `/usr/bin/python3`.
+- Secret: generic password in macOS Keychain.
+- Paths: `$CODEX_HOME` when defined, otherwise `~/.codex`.
+- Existing notify forwarding uses a protected JSON command-array file.
+- Reviewer lookup uses `~/Library/Logs/com.openai.codex`; `CODEX_BARK_LOG_ROOT` can override the root for diagnostics.
+
+## Icon caching
+
+- The package includes `assets/codex-icon.png`.
+- Setup temporarily serves the icon on TCP port 8765 to the local network and sends one Bark test.
+- Bark caches the icon by URL; the temporary server then stops.
+
+## Release build
+
+- `scripts/build-release.py` uses explicit platform allowlists and creates separate macOS and Windows ZIPs under `dist/`.
+- ZIPs exclude caches, bytecode, local state, keys, and the other platform's installer.
