@@ -9,6 +9,9 @@
 - Passed the full 11-check package suite, plugin validation, JSON parsing, Python compilation, ZIP integrity, secret scan, and installed-runtime dry-run branch checks.
 - Built separate macOS and Windows 0.2.2 ZIPs. Windows behavior remains statically and contract tested pending real Windows end-to-end acceptance.
 - Backed up the previous macOS runtime and installed the verified 0.2.2 runtime without changing Codex permissions, Hooks, configuration, or the Bark secret.
+- Confirmed live Bark delivery requests for completion, reply-needed, and manual-approval tests; all three were accepted successfully by Bark.
+- Merged PR #1 after all four GitHub Actions jobs passed on Ubuntu and macOS with Python 3.9 and 3.13.
+- Published public GitHub Release `v0.2.2` with verified macOS and Windows ZIP assets.
 
 ## 2026-07-13
 
