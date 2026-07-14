@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2 - 2026-07-14
+
+- Suppressed false completion alerts from automatic thread-title generation.
+- Suppressed completion and reply alerts from guardian and spawned-agent sessions.
+- Required a persisted `thread_source=user` task, a turn ID, and a non-empty final assistant message before sending completion or reply-needed alerts.
+- Kept the existing manual-only approval filter and sound mapping unchanged.
+
 ## 0.2.1 - 2026-07-13
 
 - Made Full Access explicit in the approval filter: `resolvedApprovalPolicy=never` never sends an approval alert.

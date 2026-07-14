@@ -9,6 +9,14 @@
 - Event deduplication uses available session/thread, turn, and tool identifiers.
 - Notification copy is limited to the project-directory name and one status phrase.
 
+## Completion and reply filter
+
+- Legacy `notify` also receives internal `agent-turn-complete` events such as automatic thread-title generation.
+- Before sending completion or reply-needed alerts, each runtime resolves the event's thread ID to the first `session_meta` record under the Codex `sessions` or `archived_sessions` directory.
+- It sends only when the metadata ID matches and `thread_source=user`, the turn ID is present, and `last-assistant-message` is non-empty.
+- Internal title generation has no persisted user session; guardian and spawned-agent sessions use `thread_source=subagent`. Both are silent.
+- Missing, malformed, unknown, or future incompatible metadata fails closed without a Bark alert.
+
 ## Manual approval filter
 
 - A `PermissionRequest` event alone does not prove that a person must act; Codex auto-review can receive the same event.

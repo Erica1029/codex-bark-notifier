@@ -15,6 +15,10 @@ $PreviousNotifyFile = Join-Path $BaseDir "previous-notify.json"
 $IconFile = Join-Path $BaseDir "codex-icon.png"
 $ChatGptUrl = "chatgpt://"
 $IconPort = 8765
+$SessionRoots = @(
+    (Join-Path $CodexHome "sessions"),
+    (Join-Path $CodexHome "archived_sessions")
+)
 
 function Get-PropertyValue {
     param($Object, [string]$Name)
@@ -97,6 +101,48 @@ function Test-NeedsInput {
     if (-not $Message) { return $false }
     if ($Message.TrimEnd().EndsWith("?") -or $Message.TrimEnd().EndsWith("？")) { return $true }
     return $Message -match "(?i)(需要你|请你|请选择|请确认|请提供|回复我|waiting for your|need your).{0,32}(回复|选择|确认|提供|answer|reply|choose|confirm)"
+}
+
+function Get-EventThreadId {
+    param($Event)
+    $threadId = [string](Get-PropertyValue $Event "session_id")
+    if (-not $threadId) { $threadId = [string](Get-PropertyValue $Event "thread-id") }
+    return $threadId
+}
+
+function Test-UserThread {
+    param([string]$ThreadId)
+    if ($ThreadId -notmatch "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$") {
+        return $false
+    }
+    foreach ($root in $SessionRoots) {
+        if (-not (Test-Path -LiteralPath $root)) { continue }
+        try {
+            $files = Get-ChildItem -LiteralPath $root -Filter "*$ThreadId.jsonl" -File -Recurse -ErrorAction Stop
+        }
+        catch { continue }
+        foreach ($file in $files) {
+            try {
+                $metadata = Get-Content -LiteralPath $file.FullName -TotalCount 1 -ErrorAction Stop | ConvertFrom-Json
+            }
+            catch { continue }
+            if ((Get-PropertyValue $metadata "type") -ne "session_meta") { continue }
+            $payload = Get-PropertyValue $metadata "payload"
+            if ([string](Get-PropertyValue $payload "id") -ne $ThreadId) { continue }
+            return ([string](Get-PropertyValue $payload "thread_source")) -eq "user"
+        }
+    }
+    return $false
+}
+
+function Test-UserTurn {
+    param($Event)
+    $threadId = Get-EventThreadId $Event
+    $turnId = [string](Get-PropertyValue $Event "turn_id")
+    if (-not $turnId) { $turnId = [string](Get-PropertyValue $Event "turn-id") }
+    $message = [string](Get-PropertyValue $Event "last-assistant-message")
+    if (-not $threadId -or -not $turnId -or -not $message.Trim()) { return $false }
+    return Test-UserThread $threadId
 }
 
 function Get-DesktopReviewer {
@@ -244,6 +290,7 @@ function Handle-Notify {
     try { $event = $RawPayload | ConvertFrom-Json }
     catch { return }
     if ((Get-PropertyValue $event "type") -ne "agent-turn-complete") { return }
+    if (-not (Test-UserTurn $event)) { return }
     $key = Get-EventKey "complete" $event
     if (-not (Claim-Event $key)) { return }
     $task = Get-TaskName $event
