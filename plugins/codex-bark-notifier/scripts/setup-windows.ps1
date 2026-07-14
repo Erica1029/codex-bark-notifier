@@ -117,7 +117,7 @@ function Save-ExistingNotify {
     }
 }
 
-function Merge-PermissionHook {
+function Merge-Hooks {
     param([string]$RuntimePath)
     if (Test-Path -LiteralPath $HooksPath) {
         try { $root = Get-Content -LiteralPath $HooksPath -Raw | ConvertFrom-Json }
@@ -153,6 +153,33 @@ function Merge-PermissionHook {
         }
         else {
             $hooks | Add-Member -NotePropertyName PermissionRequest -NotePropertyValue $updated
+        }
+    }
+
+    $inputHooks = @()
+    if ($hooks.PSObject.Properties["PreToolUse"]) {
+        $inputHooks = @($hooks.PreToolUse)
+    }
+    $inputInstalled = ($inputHooks | ConvertTo-Json -Depth 20 -Compress) -match "input-request"
+    if (-not $inputInstalled) {
+        $runtimeCommandPath = $RuntimePath.Replace("\", "/")
+        $handler = [pscustomobject]@{
+            matcher = "^request_user_input$"
+            hooks = @(
+                [pscustomobject]@{
+                    type = "command"
+                    command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$runtimeCommandPath`" input-request"
+                    timeout = 5
+                    statusMessage = "Sending reply reminder"
+                }
+            )
+        }
+        $updated = @($inputHooks + $handler)
+        if ($hooks.PSObject.Properties["PreToolUse"]) {
+            $hooks.PreToolUse = $updated
+        }
+        else {
+            $hooks | Add-Member -NotePropertyName PreToolUse -NotePropertyValue $updated
         }
     }
     Write-Utf8NoBom $HooksPath ($root | ConvertTo-Json -Depth 20)
@@ -205,7 +232,7 @@ $config = Set-TopLevelTomlValue $config "notify" $notifyValue
 $config = Set-TomlSectionValue $config "features" "hooks" "true"
 Write-Utf8NoBom $ConfigPath $config
 
-Merge-PermissionHook $RuntimeTarget
+Merge-Hooks $RuntimeTarget
 
 Write-Host "Configuration installed. Backup: $BackupDir"
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $RuntimeTarget check
@@ -230,7 +257,7 @@ if (-not $SkipIconCache) {
 Write-Host ""
 Write-Host "Setup complete."
 Write-Host "1. Restart Codex."
-Write-Host "2. Review and trust the new PermissionRequest Hook."
+Write-Host "2. Review and trust the new PermissionRequest and PreToolUse Hooks."
 Write-Host "3. In the desktop sidebar select Set up Remote and pair the ChatGPT mobile app."
 Write-Host "The installer preserved all existing Codex permission settings."
 exit 0

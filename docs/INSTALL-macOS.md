@@ -43,7 +43,7 @@
 ## 5. 重启 Codex 并信任 Hook
 
 1. 完全退出并重新打开 Codex/ChatGPT 桌面 App。
-2. 首次出现 Hook 信任提示时，检查路径位于 `~/.codex/notifications/`，然后允许。
+2. 首次出现 `PermissionRequest` 和 `PreToolUse` Hook 信任提示时，检查路径位于 `~/.codex/notifications/`，然后允许。
 3. 安装器不会改动 Approve for me、Full access、sandbox 或 reviewer 设置。
 
 ## 6. 配对手机 Remote
@@ -60,10 +60,12 @@ Bark 通知点击后只负责打开 ChatGPT；批准与回复在 ChatGPT Remote 
 /usr/bin/python3 ~/.codex/notifications/codex_bark.py check
 /usr/bin/python3 ~/.codex/notifications/codex_bark.py test-complete
 /usr/bin/python3 ~/.codex/notifications/codex_bark.py test-approval
+/usr/bin/python3 ~/.codex/notifications/codex_bark.py test-input
 ```
 
 - `test-complete` 应使用 `paymentsuccess`。
 - `test-approval` 应使用 `healthnotification`。
+- `test-input` 应使用 `healthnotification`。
 - 测试批准通知不代表 Codex 当前真的需要人工批准。
 
 ## 常见问题
@@ -75,6 +77,10 @@ Bark 通知点击后只负责打开 ChatGPT；批准与回复在 ChatGPT Remote 
 ### 新建聊天不应立即收到“已完成”
 
 0.2.2 起只对 `thread_source=user` 的真实任务推送完成或等待回复通知。内部聊天标题生成、guardian 和子代理回合会保持静默。
+
+### Codex 出现选项问题，Bark 没有提醒
+
+0.2.3 起通过 `PreToolUse` 精确捕获 `request_user_input`。确认已重启 Codex 并信任该 Hook；这类通知文案是“等待回复”，不是“需要批准”。
 
 ### 点击通知只打开 ChatGPT 首页
 

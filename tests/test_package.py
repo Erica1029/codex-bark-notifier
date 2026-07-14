@@ -57,7 +57,7 @@ def test_manifests() -> None:
     plugin = json.loads((PLUGIN / ".codex-plugin" / "plugin.json").read_text())
     market = json.loads((ROOT / ".agents" / "plugins" / "marketplace.json").read_text())
     assert plugin["name"] == "codex-bark-notifier"
-    assert plugin["version"] == "0.2.2"
+    assert plugin["version"] == "0.2.3"
     assert plugin["skills"] == "./skills/"
     assert market["name"] == "codex-bark-portable"
     entry = market["plugins"][0]
@@ -92,9 +92,13 @@ def test_shared_contracts() -> None:
     assert 'set_top_level(config, "approvals_reviewer"' not in setup_mac
     assert "resolvedApprovalsReviewer" in windows
     assert "Test-ManualApprovalRequired" in windows
+    assert "Handle-InputRequest" in windows
     assert 'thread_source"' in mac
     assert '"thread_source"' in windows
     assert "Test-UserTurn" in windows
+    for text in (setup_windows, setup_mac):
+        assert "request_user_input" in text
+        assert "input-request" in text
     for text in (windows, mac):
         assert "点击打开" not in text
         assert "操作：" not in text
@@ -143,6 +147,11 @@ def test_macos_config_mutators() -> None:
     assert 'approval_policy = "on-request"' in updated.split("[features]", 1)[0]
     assert "[features]\nhooks = true" in updated
     assert "[other]\nx = 1" in updated
+
+    hooks = setup.merge_hooks({}, Path("/tmp/codex_bark.py"))["hooks"]
+    assert hooks["PreToolUse"][0]["matcher"] == "^request_user_input$"
+    assert "input-request" in hooks["PreToolUse"][0]["hooks"][0]["command"]
+    assert "permission-request" in hooks["PermissionRequest"][0]["hooks"][0]["command"]
 
 
 def test_manual_approval_filter_and_compact_copy() -> None:
@@ -229,6 +238,36 @@ def test_compact_completion_copy() -> None:
     assert sent == []
 
 
+def test_input_request_filter() -> None:
+    runtime = load_module("codex_bark_input", PLUGIN / "scripts" / "codex_bark.py")
+    sent = []
+    runtime.send_bark = lambda body, urgent: sent.append((body, urgent)) or True
+    runtime.update_claim = lambda *_args, **_kwargs: True
+    runtime.is_user_thread = lambda _thread_id: True
+    payload = {
+        "hook_event_name": "PreToolUse",
+        "session_id": "thread-1",
+        "turn_id": "turn-1",
+        "tool_use_id": "tool-1",
+        "tool_name": "request_user_input",
+        "cwd": "/tmp/Eric AI Wiki",
+    }
+
+    runtime.handle_input_request(json.dumps(payload))
+    assert sent == [("💬「Eric AI Wiki」等待回复", True)]
+
+    sent.clear()
+    runtime.handle_input_request(json.dumps({**payload, "tool_name": "Bash"}))
+    assert sent == []
+
+    runtime.is_user_thread = lambda _thread_id: False
+    runtime.handle_input_request(json.dumps(payload))
+    assert sent == []
+
+    first = runtime.event_key("input", payload)
+    second = runtime.event_key("input", {**payload, "tool_use_id": "tool-2"})
+    assert first != second
+
 def test_user_thread_filter() -> None:
     runtime = load_module("codex_bark_user_thread", PLUGIN / "scripts" / "codex_bark.py")
     user_id = "019f5e5c-9011-7a92-aeca-3d0b62d88763"
@@ -299,7 +338,7 @@ def test_release_archives() -> None:
     import zipfile
 
     subprocess.run([sys.executable, str(ROOT / "scripts" / "build-release.py")], check=True)
-    version = "0.2.2"
+    version = "0.2.3"
     mac = ROOT / "dist" / f"Codex-Bark-Notifier-macOS-{version}.zip"
     windows = ROOT / "dist" / f"Codex-Bark-Notifier-Windows-{version}.zip"
     assert mac.is_file() and windows.is_file()
@@ -326,6 +365,7 @@ def main() -> int:
         test_macos_config_mutators,
         test_manual_approval_filter_and_compact_copy,
         test_compact_completion_copy,
+        test_input_request_filter,
         test_user_thread_filter,
         test_macos_bark_form_contract,
         test_release_archives,

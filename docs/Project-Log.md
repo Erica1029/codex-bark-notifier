@@ -2,6 +2,11 @@
 
 ## 2026-07-14
 
+- Traced the missing Bark alert for a visible Codex question card to an uncovered `request_user_input` tool call; this is distinct from `PermissionRequest` and the legacy completion notifier.
+- Added an exact `PreToolUse` matcher for `request_user_input` on macOS and Windows, with user-task filtering and per-tool-call deduplication. Automatic permission review and unrelated tools remain silent.
+- Backed up the existing macOS Hooks/runtime, installed the 0.2.3 runtime, merged the new Hook without changing Codex permission settings or existing Moshi Hooks, and trusted only the new exact Bark Hook.
+- Verified the complete macOS path with a real Codex multiple-choice question card: the trusted Hook ran, Bark accepted the request, and a new `input` event was persisted. The test task was then interrupted without modifying project files.
+- Passed the 12-check package suite, JSON parsing, Python compilation, diff validation, and a synthetic end-to-end Bark delivery test. Windows behavior remains statically and contract tested pending real Windows acceptance.
 - Traced a false completion alert to Codex's internal `thread_title` generation, which emits the same legacy `agent-turn-complete` event family as a user task.
 - Added a cross-platform completion/reply filter that requires persisted session metadata with a matching thread ID and `thread_source=user`, plus a turn ID and non-empty final assistant message.
 - Confirmed the real Moshi/Bark comparison thread resolves as a user task while the internal title thread and guardian session are rejected.

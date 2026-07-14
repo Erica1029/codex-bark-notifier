@@ -254,6 +254,7 @@ def event_key(prefix: str, payload: Dict[str, Any]) -> str:
         "session": payload.get("session_id") or payload.get("thread-id"),
         "turn": payload.get("turn_id") or payload.get("turn-id"),
         "tool": payload.get("tool_name"),
+        "tool_use": payload.get("tool_use_id") or payload.get("tool-use-id"),
     }
     digest = hashlib.sha256(
         json.dumps(identity, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -379,6 +380,23 @@ def handle_permission_request(raw_payload: str) -> None:
         update_claim(key, remove=True)
 
 
+def handle_input_request(raw_payload: str) -> None:
+    try:
+        payload = json.loads(raw_payload)
+    except (json.JSONDecodeError, TypeError):
+        return
+    if payload.get("tool_name") != "request_user_input":
+        return
+    if not is_user_thread(event_thread_id(payload)):
+        return
+    key = event_key("input", payload)
+    if not update_claim(key):
+        return
+    body = f"💬「{task_name(payload)}」等待回复"
+    if not send_bark(body, True):
+        update_claim(key, remove=True)
+
+
 class QuietIconHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, _format: str, *args: object) -> None:
         return
@@ -450,6 +468,9 @@ def main() -> int:
         if mode == "permission-request":
             handle_permission_request(sys.stdin.read())
             return 0
+        if mode == "input-request":
+            handle_input_request(sys.stdin.read())
+            return 0
         if mode == "configure":
             return configure_keychain()
         if mode == "serve-icon":
@@ -471,7 +492,7 @@ def main() -> int:
         print(f"Unknown mode: {mode}", file=sys.stderr)
         return 2
     except Exception as error:
-        if len(sys.argv) > 1 and sys.argv[1] in {"notify", "permission-request"}:
+        if len(sys.argv) > 1 and sys.argv[1] in {"notify", "permission-request", "input-request"}:
             return 0
         print(str(error), file=sys.stderr)
         return 1

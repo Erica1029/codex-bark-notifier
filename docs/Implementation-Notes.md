@@ -4,6 +4,7 @@
 
 - Codex `notify` invokes the configured command and appends one JSON payload argument.
 - `PermissionRequest` Hook sends JSON on stdin and must not return an approval decision.
+- `PreToolUse` with the exact matcher `^request_user_input$` sends JSON on stdin before an interactive question card waits for the user.
 - Bark failures are fail-open and never block Codex.
 - Notification bodies redact URLs and obvious token/password assignments.
 - Event deduplication uses available session/thread, turn, and tool identifiers.
@@ -16,6 +17,8 @@
 - It sends only when the metadata ID matches and `thread_source=user`, the turn ID is present, and `last-assistant-message` is non-empty.
 - Internal title generation has no persisted user session; guardian and spawned-agent sessions use `thread_source=subagent`. Both are silent.
 - Missing, malformed, unknown, or future incompatible metadata fails closed without a Bark alert.
+- Mid-turn reply reminders use the exact `request_user_input` tool name and require the Hook session ID to resolve to a persisted user thread.
+- The deduplication identity includes `tool_use_id`, allowing a later question card in the same turn to alert once without duplicating the same tool call.
 
 ## Manual approval filter
 

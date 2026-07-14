@@ -1,6 +1,19 @@
 {
   "description": "Template installed by setup-macos.py after replacing the runtime path.",
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^request_user_input$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 __RUNTIME_PATH__ input-request",
+            "timeout": 5,
+            "statusMessage": "Sending reply reminder"
+          }
+        ]
+      }
+    ],
     "PermissionRequest": [
       {
         "hooks": [
