@@ -72,11 +72,11 @@ def save_existing_notify(content: str, destination: Path) -> None:
         os.chmod(destination, 0o600)
 
 
-def merge_permission_hook(root: Dict[str, Any], runtime: Path) -> Dict[str, Any]:
+def merge_hooks(root: Dict[str, Any], runtime: Path) -> Dict[str, Any]:
     hooks = root.setdefault("hooks", {})
-    existing = hooks.setdefault("PermissionRequest", [])
-    if "codex_bark.py" not in json.dumps(existing):
-        existing.append(
+    permission_hooks = hooks.setdefault("PermissionRequest", [])
+    if "permission-request" not in json.dumps(permission_hooks):
+        permission_hooks.append(
             {
                 "hooks": [
                     {
@@ -86,6 +86,21 @@ def merge_permission_hook(root: Dict[str, Any], runtime: Path) -> Dict[str, Any]
                         "statusMessage": "Checking approval state",
                     }
                 ]
+            }
+        )
+    input_hooks = hooks.setdefault("PreToolUse", [])
+    if "input-request" not in json.dumps(input_hooks):
+        input_hooks.append(
+            {
+                "matcher": "^request_user_input$",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": f"/usr/bin/python3 {shlex.quote(str(runtime))} input-request",
+                        "timeout": 5,
+                        "statusMessage": "Sending reply reminder",
+                    }
+                ],
             }
         )
     return root
@@ -156,7 +171,7 @@ def main() -> int:
     os.chmod(config_path, 0o600)
 
     hooks_path.write_text(
-        json.dumps(merge_permission_hook(hook_root, runtime_target), ensure_ascii=False, indent=2) + "\n",
+        json.dumps(merge_hooks(hook_root, runtime_target), ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     os.chmod(hooks_path, 0o600)
@@ -189,7 +204,7 @@ def main() -> int:
                 server.kill()
 
     print("Setup complete.")
-    print("1. Restart Codex and trust the PermissionRequest Hook.")
+    print("1. Restart Codex and trust the PermissionRequest and PreToolUse Hooks.")
     print("2. Select Set up Remote in the desktop sidebar and pair ChatGPT mobile.")
     print("The installer preserved all existing Codex permission settings.")
     return 0

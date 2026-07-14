@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3 - 2026-07-14
+
+- Added an exact `PreToolUse` hook for `request_user_input` so interactive Codex question cards send an immediate reply-needed alert.
+- Kept automatic permission review, Full Access, internal sessions, and unrelated tools silent.
+- Added per-tool-call deduplication so multiple question cards in one turn can each alert once.
+
 ## 0.2.2 - 2026-07-14
 
 - Suppressed false completion alerts from automatic thread-title generation.

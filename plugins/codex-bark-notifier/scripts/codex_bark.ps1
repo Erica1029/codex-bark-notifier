@@ -200,7 +200,9 @@ function Get-EventKey {
         (Get-PropertyValue $Event "thread-id"),
         (Get-PropertyValue $Event "turn_id"),
         (Get-PropertyValue $Event "turn-id"),
-        (Get-PropertyValue $Event "tool_name")
+        (Get-PropertyValue $Event "tool_name"),
+        (Get-PropertyValue $Event "tool_use_id"),
+        (Get-PropertyValue $Event "tool-use-id")
     )
     $bytes = [Text.Encoding]::UTF8.GetBytes(($parts -join "|"))
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -317,6 +319,19 @@ function Handle-PermissionRequest {
     if (-not (Send-Bark $body $true)) { Claim-Event $key -Remove | Out-Null }
 }
 
+function Handle-InputRequest {
+    param([string]$RawPayload)
+    try { $event = $RawPayload | ConvertFrom-Json }
+    catch { return }
+    if ((Get-PropertyValue $event "tool_name") -ne "request_user_input") { return }
+    if (-not (Test-UserThread (Get-EventThreadId $event))) { return }
+    $key = Get-EventKey "input" $event
+    if (-not (Claim-Event $key)) { return }
+    $task = Get-TaskName $event
+    $body = "💬「$task」等待回复"
+    if (-not (Send-Bark $body $true)) { Claim-Event $key -Remove | Out-Null }
+}
+
 function Send-Test {
     param([string]$Kind)
     switch ($Kind) {
@@ -377,6 +392,7 @@ try {
     switch ($Mode.ToLowerInvariant()) {
         "notify" { Handle-Notify $Payload; exit 0 }
         "permission-request" { Handle-PermissionRequest ([Console]::In.ReadToEnd()); exit 0 }
+        "input-request" { Handle-InputRequest ([Console]::In.ReadToEnd()); exit 0 }
         "test-complete" { exit (Send-Test "complete") }
         "test-approval" { exit (Send-Test "approval") }
         "test-input" { exit (Send-Test "input") }
@@ -386,7 +402,7 @@ try {
     }
 }
 catch {
-    if ($Mode -in @("notify", "permission-request")) { exit 0 }
+    if ($Mode -in @("notify", "permission-request", "input-request")) { exit 0 }
     Write-Error $_.Exception.Message
     exit 1
 }

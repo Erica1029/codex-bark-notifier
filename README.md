@@ -19,7 +19,7 @@
 | 场景 | 文案 | 铃声 | 何时发送 |
 | --- | --- | --- | --- |
 | 任务完成 | `✅「项目名」已完成` | `paymentsuccess` | 真实用户任务的一轮已结束 |
-| 等待回复 | `💬「项目名」等待回复` | `healthnotification` | Codex 明确等待用户回答 |
+| 等待回复 | `💬「项目名」等待回复` | `healthnotification` | Codex 显示 `request_user_input` 交互问题 |
 | 人工批准 | `⚠️「项目名」需要批准` | `healthnotification` | 当前任务明确由人工 reviewer 审批 |
 
 批准通知严格服从 Codex 当前任务的权限设置：
@@ -32,7 +32,7 @@
 
 安装器不会修改 `approval_policy`、`approvals_reviewer` 或 `sandbox_mode`。
 
-完成和等待回复通知也采用保守判定：只处理 Codex 持久化任务中 `thread_source=user` 的最终回合。新建聊天时的标题生成、guardian、子代理、缺少最终消息或无法确认来源的回合都保持静默。
+完成通知只处理 Codex 持久化任务中 `thread_source=user` 的最终回合。等待回复通知使用精确匹配 `request_user_input` 的 `PreToolUse` Hook，在交互问题卡出现时立即发送。两条路径都要求真实用户任务；标题生成、guardian、子代理和无法确认来源的事件保持静默。
 
 ## Windows 最快安装
 
@@ -43,7 +43,7 @@
 3. 在隐藏输入框粘贴完整 Bark 推送 URL。不要把 URL 发到聊天。
 4. 允许 Windows 防火墙的“专用网络”访问，仅用于首次缓存 Codex 图标。
 5. 收到两条测试通知后按回车，重启 Codex。
-6. Codex 首次提示 Hook 信任时确认允许。
+6. Codex 首次提示 `PermissionRequest` 和 `PreToolUse` Hook 信任时确认允许。
 
 完整说明与排错：[docs/INSTALL-Windows.md](docs/INSTALL-Windows.md)
 
@@ -55,7 +55,7 @@ Windows 使用当前用户的 DPAPI 加密保存 Bark URL，并在修改前备�
 2. 双击 `install-macos.command`；若 macOS 阻止，右键选择“打开”。
 3. 在终端的隐藏输入提示中粘贴 Bark URL。
 4. 保持 iPhone 和 Mac 在同一 Wi-Fi，收到两条测试通知后按回车。
-5. 重启 Codex，并确认首次 Hook 信任。
+5. 重启 Codex，并确认首次 `PermissionRequest` 和 `PreToolUse` Hook 信任。
 
 也可以在终端运行：
 
@@ -112,7 +112,7 @@ codex plugin add codex-bark-notifier@codex-bark-portable
 
 1. 关闭 Codex。
 2. 从 `~/.codex/config.toml` 删除指向 `codex_bark.py` 或 `codex_bark.ps1` 的顶层 `notify`。
-3. 从 `~/.codex/hooks.json` 删除 Codex Bark Notifier 的 `PermissionRequest` handler。
+3. 从 `~/.codex/hooks.json` 删除 Codex Bark Notifier 的 `PermissionRequest` handler，以及匹配 `request_user_input` 的 `PreToolUse` handler。
 4. 如需恢复原配置，使用 `~/.codex/backups/codex-bark-notifier/` 中最近一次安装前的备份。
 5. 可选：删除 `~/.codex/notifications/` 中本项目文件，并重启 Codex。
 
@@ -129,6 +129,7 @@ codex plugin add codex-bark-notifier@codex-bark-portable
 ## 已知边界
 
 - Codex 当前公开 Hook 输入不包含最终 reviewer 结果。因此本项目用 Codex Desktop 本机日志中的当前任务 reviewer 做保守识别；如果桌面日志位置或格式变化，批准提醒会被静默抑制，而不会误报。
+- 交互回复提醒依赖 Codex 将内置 `request_user_input` 工具交给 `PreToolUse` Hook。若未信任该 Hook，或未来工具名称变化，会保持静默。
 - Codex 旧式 `notify` 事件不直接标注内部生成类型。本项目通过持久化 session 中的 `thread_source=user` 确认真实用户任务；未知或不兼容的来源会静默，不会猜测推送。
 - macOS 已完成本机端到端测试；Windows 脚本已完成静态与契约测试，仍需在真实 Windows 10/11 + Windows PowerShell 5.1 上验收。
 - 官方未公开直接进入某个 Remote 待审批任务的深链，因此通知只打开 ChatGPT App。
