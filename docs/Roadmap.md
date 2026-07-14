@@ -7,4 +7,6 @@
 - [x] v0.2 manual-only approval filter, compact copy, public-repository files, and separate platform archives implemented.
 - [x] macOS v0.2.1 installed and verified against the current `auto_review` task without an approval alert; Full Access is explicitly silent.
 - [x] Public GitHub repository and v0.2.1 Release published with separate macOS and Windows assets.
+- [x] v0.2.2 internal-title and subagent completion suppression implemented, packaged, and installed on macOS.
+- [ ] Publish the verified v0.2.2 macOS and Windows packages as the next GitHub Release.
 - [ ] Windows end-to-end acceptance on a real Windows machine.

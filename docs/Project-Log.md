@@ -1,5 +1,15 @@
 # Project Log
 
+## 2026-07-14
+
+- Traced a false completion alert to Codex's internal `thread_title` generation, which emits the same legacy `agent-turn-complete` event family as a user task.
+- Added a cross-platform completion/reply filter that requires persisted session metadata with a matching thread ID and `thread_source=user`, plus a turn ID and non-empty final assistant message.
+- Confirmed the real Moshi/Bark comparison thread resolves as a user task while the internal title thread and guardian session are rejected.
+- Preserved the existing manual-only approval filter: `auto_review` remains silent and only reviewer `user` can alert.
+- Passed the full 11-check package suite, plugin validation, JSON parsing, Python compilation, ZIP integrity, secret scan, and installed-runtime dry-run branch checks.
+- Built separate macOS and Windows 0.2.2 ZIPs. Windows behavior remains statically and contract tested pending real Windows end-to-end acceptance.
+- Backed up the previous macOS runtime and installed the verified 0.2.2 runtime without changing Codex permissions, Hooks, configuration, or the Bark secret.
+
 ## 2026-07-13
 
 - Initialized a Lite Project and local Codex marketplace scaffold.

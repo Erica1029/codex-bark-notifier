@@ -5,7 +5,7 @@
 ## 1. 下载并解压
 
 1. 打开项目的 [Latest Release](https://github.com/Erica1029/codex-bark-notifier/releases/latest)。
-2. 下载 `Codex-Bark-Notifier-Windows-0.2.1.zip`。
+2. 下载名称以 `Codex-Bark-Notifier-Windows-` 开头的最新 ZIP。
 3. 右键 ZIP 选择“全部解压”。不要直接在 ZIP 预览窗口内运行安装器。
 
 ## 2. 复制 Bark 推送 URL
@@ -67,6 +67,10 @@ powershell.exe -NoProfile -File "$HOME\.codex\notifications\codex_bark.ps1" test
 ### 收到完成通知，但没有批准通知
 
 这是预期行为。Approve for me、Full access、自动审查或无法确认 reviewer 时都不会推送批准提醒。只有 Codex 真正在电脑上停下来等待人工点击时才提醒。
+
+### 新建聊天不应立即收到“已完成”
+
+0.2.2 起只对 `thread_source=user` 的真实任务推送完成或等待回复通知。内部聊天标题生成、guardian 和子代理回合会保持静默。
 
 ### 安装窗口一闪而过
 

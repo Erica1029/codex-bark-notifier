@@ -1,6 +1,6 @@
 {
   "name": "codex-bark-notifier",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Send Bark alerts when Codex completes work or truly needs manual attention.",
   "author": {
     "name": "Eric Liu"

@@ -57,7 +57,7 @@ def test_manifests() -> None:
     plugin = json.loads((PLUGIN / ".codex-plugin" / "plugin.json").read_text())
     market = json.loads((ROOT / ".agents" / "plugins" / "marketplace.json").read_text())
     assert plugin["name"] == "codex-bark-notifier"
-    assert plugin["version"] == "0.2.1"
+    assert plugin["version"] == "0.2.2"
     assert plugin["skills"] == "./skills/"
     assert market["name"] == "codex-bark-portable"
     entry = market["plugins"][0]
@@ -92,6 +92,9 @@ def test_shared_contracts() -> None:
     assert 'set_top_level(config, "approvals_reviewer"' not in setup_mac
     assert "resolvedApprovalsReviewer" in windows
     assert "Test-ManualApprovalRequired" in windows
+    assert 'thread_source"' in mac
+    assert '"thread_source"' in windows
+    assert "Test-UserTurn" in windows
     for text in (windows, mac):
         assert "点击打开" not in text
         assert "操作：" not in text
@@ -197,6 +200,7 @@ def test_compact_completion_copy() -> None:
     sent = []
     runtime.send_bark = lambda body, urgent: sent.append((body, urgent)) or True
     runtime.update_claim = lambda *_args, **_kwargs: True
+    runtime.is_user_thread = lambda _thread_id: True
     base = {
         "type": "agent-turn-complete",
         "thread-id": "thread-1",
@@ -210,6 +214,47 @@ def test_compact_completion_copy() -> None:
         json.dumps({**base, "turn-id": "turn-2", "last-assistant-message": "请选择下一步？"})
     )
     assert sent == [("💬「Payments」等待回复", True)]
+
+    sent.clear()
+    runtime.is_user_thread = lambda _thread_id: False
+    runtime.handle_notify(
+        json.dumps({**base, "turn-id": "turn-title", "last-assistant-message": "Moshi vs Bark"})
+    )
+    assert sent == []
+
+    runtime.is_user_thread = lambda _thread_id: True
+    runtime.handle_notify(
+        json.dumps({**base, "turn-id": "turn-empty", "last-assistant-message": ""})
+    )
+    assert sent == []
+
+
+def test_user_thread_filter() -> None:
+    runtime = load_module("codex_bark_user_thread", PLUGIN / "scripts" / "codex_bark.py")
+    user_id = "019f5e5c-9011-7a92-aeca-3d0b62d88763"
+    subagent_id = "019f5e6a-7d8b-7dd1-8190-48385a2e4351"
+    internal_id = "019f5e5f-61b5-7d30-ad8a-003e51a5a244"
+
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary) / "sessions"
+        root.mkdir(parents=True)
+        for thread_id, thread_source in ((user_id, "user"), (subagent_id, "subagent")):
+            path = root / f"rollout-test-{thread_id}.jsonl"
+            path.write_text(
+                json.dumps(
+                    {
+                        "type": "session_meta",
+                        "payload": {"id": thread_id, "thread_source": thread_source},
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+        assert runtime.is_user_thread(user_id, [root])
+        assert not runtime.is_user_thread(subagent_id, [root])
+        assert not runtime.is_user_thread(internal_id, [root])
+        assert not runtime.is_user_thread("", [root])
 
 
 def test_macos_bark_form_contract() -> None:
@@ -254,7 +299,7 @@ def test_release_archives() -> None:
     import zipfile
 
     subprocess.run([sys.executable, str(ROOT / "scripts" / "build-release.py")], check=True)
-    version = "0.2.1"
+    version = "0.2.2"
     mac = ROOT / "dist" / f"Codex-Bark-Notifier-macOS-{version}.zip"
     windows = ROOT / "dist" / f"Codex-Bark-Notifier-Windows-{version}.zip"
     assert mac.is_file() and windows.is_file()
@@ -281,6 +326,7 @@ def main() -> int:
         test_macos_config_mutators,
         test_manual_approval_filter_and_compact_copy,
         test_compact_completion_copy,
+        test_user_thread_filter,
         test_macos_bark_form_contract,
         test_release_archives,
     ]

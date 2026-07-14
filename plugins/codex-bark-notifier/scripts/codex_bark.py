@@ -35,6 +35,10 @@ CHATGPT_URL = "chatgpt://"
 ICON_PORT = 8765
 DESKTOP_LOG_ROOT = Path.home() / "Library" / "Logs" / "com.openai.codex"
 MANUAL_REVIEWER = "user"
+THREAD_ID_PATTERN = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
 
 
 def normalize_push_url(raw_url: str) -> str:
@@ -135,6 +139,41 @@ def needs_input(message: str) -> bool:
             message,
         )
     )
+
+
+def event_thread_id(payload: Dict[str, Any]) -> str:
+    return str(payload.get("session_id") or payload.get("thread-id") or "")
+
+
+def is_user_thread(thread_id: str, roots: Optional[list[Path]] = None) -> bool:
+    if not THREAD_ID_PATTERN.fullmatch(thread_id):
+        return False
+    search_roots = roots or [CODEX_HOME / "sessions", CODEX_HOME / "archived_sessions"]
+    for root in search_roots:
+        try:
+            candidates = root.rglob(f"*{thread_id}.jsonl")
+            for path in candidates:
+                try:
+                    with path.open("r", encoding="utf-8") as handle:
+                        metadata = json.loads(handle.readline())
+                except (OSError, json.JSONDecodeError, TypeError):
+                    continue
+                payload = metadata.get("payload") or {}
+                if metadata.get("type") != "session_meta":
+                    continue
+                if str(payload.get("id") or "") != thread_id:
+                    continue
+                return payload.get("thread_source") == "user"
+        except OSError:
+            continue
+    return False
+
+
+def is_user_turn(payload: Dict[str, Any]) -> bool:
+    thread_id = event_thread_id(payload)
+    turn_id = str(payload.get("turn_id") or payload.get("turn-id") or "")
+    message = str(payload.get("last-assistant-message") or "").strip()
+    return bool(thread_id and turn_id and message and is_user_thread(thread_id))
 
 
 def reviewer_from_log_text(text: str, session_id: str) -> Optional[str]:
@@ -309,6 +348,8 @@ def handle_notify(raw_payload: str) -> None:
     except (json.JSONDecodeError, TypeError):
         return
     if payload.get("type") != "agent-turn-complete":
+        return
+    if not is_user_turn(payload):
         return
     key = event_key("complete", payload)
     if not update_claim(key):

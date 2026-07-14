@@ -1,5 +1,11 @@
 # Decision Log
 
+## 2026-07-14
+
+- Treat legacy completion events as untrusted until their thread ID resolves to persisted `session_meta` with `thread_source=user`.
+- Suppress internal title generation, guardian, spawned-agent, missing-message, malformed, and unknown-source completion/reply events. Fail closed because a missed non-actionable alert is safer than a false completion alert.
+- Keep approval filtering independent: only the positively resolved human reviewer (`user`) can trigger approval, while `auto_review`, Full access/bypass, and unknown states remain silent.
+
 ## 2026-07-13
 
 - Use a portable local Codex marketplace plus standalone installers; plugin installation alone cannot set the user-level `notify` key.
