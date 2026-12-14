@@ -5,6 +5,7 @@
 ## 开发检查
 
 ```bash
+python3 scripts/build-release.py --mac-download
 python3 tests/test_package.py
 python3 scripts/build-release.py
 ```

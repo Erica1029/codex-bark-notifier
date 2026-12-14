@@ -1,5 +1,11 @@
 # Project Log
 
+## 2026-12-14 · Mac first run
+
+- Implemented macOS 0.3.0 with a Finder launcher, native address and confirmation dialogs, a text fallback, guarded configuration edits and a dedicated Mac archive.
+- Validated extraction, an empty Codex home, existing settings, repeated installation, cancellation, delivery failure, Keychain failure, hook matching and project-title behavior with isolated fixtures. Actual delivery to a particular iPhone must be confirmed on that device.
+- Added hosted Mac checks for compiling the AppleScript dialogs and exercising the Keychain commands using a temporary keychain and a synthetic value.
+
 ## 2026-12-14
 
 - Built the macOS 0.2.4 update on the 0.2.3 question-handler branch. Included the in-place updater, automatic project titles, optional local fallback labels, and HTTPS delivery of the existing icon.

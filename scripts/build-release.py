@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import shutil
 import stat
+import sys
 import zipfile
 from pathlib import Path
 
@@ -35,6 +36,7 @@ PLATFORMS = {
         "plugins/codex-bark-notifier/hooks/macos.json",
         "plugins/codex-bark-notifier/scripts/codex_bark.py",
         "plugins/codex-bark-notifier/scripts/setup-macos.py",
+        "plugins/codex-bark-notifier/scripts/mac_config.py",
         "plugins/codex-bark-notifier/scripts/update-macos.py",
     ],
     "Windows": [
@@ -85,7 +87,37 @@ def build(platform: str, files: list[str]) -> Path:
     return archive
 
 
+def build_mac_download() -> Path:
+    """A Finder-friendly package with only one top-level launcher, linked from README."""
+    archive = ROOT / "downloads" / "Codex-Bark-Mac.zip"
+    archive.parent.mkdir(exist_ok=True)
+    files = [
+        "install-macos.command",
+        "使用说明.txt",
+        "LICENSE",
+        "NOTICE.md",
+        "extras/cache-icon.command",
+        "extras/set-project-name.command",
+        "docs/INSTALL-macOS.md",
+        "plugins/codex-bark-notifier/scripts/setup-macos.py",
+        "plugins/codex-bark-notifier/scripts/mac_config.py",
+        "plugins/codex-bark-notifier/scripts/codex_bark.py",
+        "plugins/codex-bark-notifier/assets/codex-icon.png",
+    ]
+    with zipfile.ZipFile(archive, "w") as bundle:
+        for relative in files:
+            item = zipfile.ZipInfo("Codex-Bark-Mac/" + relative, date_time=(2026, 12, 14, 0, 0, 0))
+            item.create_system = 3
+            item.external_attr = (0o100755 if relative.endswith(".command") else 0o100644) << 16
+            item.compress_type = zipfile.ZIP_DEFLATED
+            bundle.writestr(item, (ROOT / relative).read_bytes())
+    return archive
+
+
 def main() -> int:
+    if "--mac-download" in sys.argv[1:]:
+        print(build_mac_download().relative_to(ROOT))
+        return 0
     DIST.mkdir(exist_ok=True)
     for platform, files in PLATFORMS.items():
         print(build(platform, files).relative_to(ROOT))

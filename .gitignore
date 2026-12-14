@@ -8,3 +8,5 @@ dist/
 .env.*
 *secret*
 *device-key*
+
+!downloads/Codex-Bark-Mac.zip

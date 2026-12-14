@@ -57,7 +57,7 @@ def test_manifests() -> None:
     plugin = json.loads((PLUGIN / ".codex-plugin" / "plugin.json").read_text())
     market = json.loads((ROOT / ".agents" / "plugins" / "marketplace.json").read_text())
     assert plugin["name"] == "codex-bark-notifier"
-    assert plugin["version"] == "0.2.4"
+    assert plugin["version"] == "0.3.0"
     assert plugin["skills"] == "./skills/"
     assert market["name"] == "codex-bark-portable"
     entry = market["plugins"][0]
@@ -140,16 +140,15 @@ def test_powershell_balanced_delimiters() -> None:
 def test_macos_config_mutators() -> None:
     setup = load_module("setup_macos", PLUGIN / "scripts" / "setup-macos.py")
     fixture = 'model = "x"\nnotify = ["old"]\n\n[features]\nhooks = false\n\n[other]\nx = 1\n'
-    updated = setup.set_top_level(fixture, "notify", '["new"]')
-    updated = setup.set_top_level(updated, "approval_policy", '"on-request"')
-    updated = setup.set_section_value(updated, "features", "hooks", "true")
+    updated, old = setup.prepare_config(fixture, ["new"])
+    assert old == ["old"]
     assert 'notify = ["new"]' in updated.split("[features]", 1)[0]
-    assert 'approval_policy = "on-request"' in updated.split("[features]", 1)[0]
+    assert 'approval_policy' not in updated
     assert "[features]\nhooks = true" in updated
     assert "[other]\nx = 1" in updated
 
     hooks = setup.merge_hooks({}, Path("/tmp/codex_bark.py"))["hooks"]
-    assert hooks["PreToolUse"][0]["matcher"] == "^request_user_input$"
+    assert hooks["PreToolUse"][0]["matcher"] == "^request_user_input(_async)?$"
     assert "input-request" in hooks["PreToolUse"][0]["hooks"][0]["command"]
     assert "permission-request" in hooks["PermissionRequest"][0]["hooks"][0]["command"]
 
@@ -267,6 +266,11 @@ def test_input_request_filter() -> None:
     assert sent == [("Research Team", "💬 等待回复", True)]
 
     sent.clear()
+    runtime.handle_input_request(json.dumps({**payload, "tool_name": "request_user_input_async"}))
+    assert sent == [("Research Team", "💬 有新问题", True)]
+    sent.clear()
+    runtime.handle_input_request(json.dumps({**payload, "agent_id": "subagent"}))
+    runtime.handle_input_request(json.dumps({**payload, "review_only": True}))
     runtime.handle_input_request(json.dumps({**payload, "tool_name": "Bash"}))
     assert sent == []
 
@@ -352,7 +356,7 @@ def test_release_archives() -> None:
     import zipfile
 
     subprocess.run([sys.executable, str(ROOT / "scripts" / "build-release.py")], check=True)
-    version = "0.2.4"
+    version = "0.3.0"
     mac = ROOT / "dist" / f"Codex-Bark-Notifier-macOS-{version}.zip"
     windows = ROOT / "dist" / f"Codex-Bark-Notifier-Windows-{version}.zip"
     assert mac.is_file() and windows.is_file()

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 - 2026-12-14
+
+- Added a dedicated Mac download with a single top-level launcher and a Chinese first-run guide.
+- Test the proposed address, prompt for receipt and save it in Keychain only after confirmation. Accept the address copied by Bark or a bare default device key.
+- Back up existing settings, preserve unrelated hooks and external notify commands, and roll back files on installation errors.
+- Support asynchronous question cards on macOS. Keep the desktop sidebar label and HTTPS Codex icon for all notification types.
+- Added package parity, clean-install and native macOS checks. Windows retains its previous installer.
+
 ## 0.2.4 - macOS update
 
 - Use the local Codex desktop project display name as the notification title for completion, reply and manual approval alerts. Fall back to Codex when the project is unknown.

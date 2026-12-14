@@ -1,5 +1,11 @@
 # Decision Log
 
+## 2026-12-14 · Mac first run
+
+- The homepage uses a small, version-controlled ZIP produced from an explicit allowlist. All installation code is inspectable, and the Mac does not download further scripts.
+- The only device-specific input is the recipient’s own Bark address or default device key. Installation needs a test receipt confirmation. Hook trust stays with the user in Codex.
+- Only exact question tool names qualify. Distinguish a question that permits continued work from a blocking question.
+
 ## 2026-12-14
 
 - Prefer the current desktop thread assignment and sidebar label to folder heuristics. Use only read-only project metadata, with a generic Codex title if identification is uncertain.

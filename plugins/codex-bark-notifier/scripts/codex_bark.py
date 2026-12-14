@@ -52,11 +52,28 @@ THREAD_ID_PATTERN = re.compile(
 
 
 def normalize_push_url(raw_url: str) -> str:
-    parsed = urllib.parse.urlsplit(raw_url.strip())
-    parts = [part for part in parsed.path.split("/") if part]
-    if parsed.scheme != "https" or not parsed.netloc or not parts:
-        raise ValueError("Bark URL must be an HTTPS URL containing a device key")
-    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, "/" + parts[0], "", ""))
+    """Accept the iPhone copy action or a default Bark short UUID, never a command."""
+    value = raw_url.strip()
+    if re.fullmatch(r"[2-9A-HJ-NP-Za-km-z]{13,22}", value):
+        value = "https://api.day.app/" + value
+    invalid = "请复制 Bark 的「地址和 Key」，或只输入默认服务器的设备 Key。"
+    if (not value.lower().startswith("https://") or len(value) > 1024
+            or re.search(r"[\s\x00-\x1f\\<>\x22\x27]", value)):
+        raise ValueError(invalid)
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        host = parsed.hostname
+        port = parsed.port
+    except ValueError:
+        raise ValueError(invalid) from None
+    if not host or not parsed.netloc.isascii() or "@" in parsed.netloc or port == 0:
+        raise ValueError(invalid)
+    key = parsed.path.strip("/").split("/", 1)[0]
+    if (not re.fullmatch(r"[a-zA-Z0-9_-]{1,256}", key)
+            or key.lower() in {"push", "register", "ping", "device_key", "your_key"}
+            or key.startswith(("sk-", "ghp_", "github_pat_"))):
+        raise ValueError(invalid)
+    return urllib.parse.urlunsplit(("https", parsed.netloc, "/" + key, "", ""))
 
 
 def get_push_url() -> Optional[str]:
@@ -96,26 +113,25 @@ def configure_keychain() -> int:
     except ValueError as error:
         print(f"Invalid URL: {error}", file=sys.stderr)
         return 1
-    result = subprocess.run(
-        [
-            "/usr/bin/security",
-            "add-generic-password",
-            "-U",
-            "-a",
-            KEYCHAIN_ACCOUNT,
-            "-s",
-            KEYCHAIN_SERVICE,
-            "-w",
-            push_url,
-        ],
-        text=True,
-        capture_output=True,
-    )
-    if result.returncode != 0 or get_push_url() != push_url:
+    if not save_push_url(push_url):
         print("Keychain write verification failed.", file=sys.stderr)
         return 1
     print("Bark push URL saved in macOS Keychain.")
     return 0
+
+
+def save_push_url(push_url: str) -> bool:
+    # security's interactive mode reads the command from a pipe. Passing the data
+    # as hex keeps it out of argv and prevents the value from changing the command.
+    encoded = normalize_push_url(push_url).encode("utf-8").hex()
+    command = (f"add-generic-password -U -a {KEYCHAIN_ACCOUNT} -s {KEYCHAIN_SERVICE} "
+               f"-X {encoded}\n")
+    try:
+        result = subprocess.run(["/usr/bin/security", "-i"], input=command,
+                                text=True, capture_output=True, timeout=45)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0 and get_push_url() == push_url
 
 
 def clean_text(value: Any, limit: int) -> str:
@@ -436,8 +452,12 @@ def update_claim(key: str, remove: bool = False) -> bool:
     return claimed
 
 
-def send_bark(body: str, urgent: bool, title: str = "Codex", *, icon: str = "") -> bool:
-    push_url = get_push_url()
+def send_bark(body: str, urgent: bool, title: str = "Codex", *, icon: str = "",
+              push_url: Optional[str] = None) -> bool:
+    # The first-run probe must reach the proposed phone before touching Keychain.
+    setup_test = push_url is not None
+    if not setup_test:
+        push_url = get_push_url()
     if not push_url:
         return False
     fields = {
@@ -457,7 +477,7 @@ def send_bark(body: str, urgent: bool, title: str = "Codex", *, icon: str = "") 
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=3) as response:
+        with urllib.request.urlopen(request, timeout=12 if setup_test else 3) as response:
             raw = response.read(4096)
             if not 200 <= response.status < 300:
                 return False
@@ -465,9 +485,9 @@ def send_bark(body: str, urgent: bool, title: str = "Codex", *, icon: str = "") 
         return False
     try:
         decoded = json.loads(raw.decode("utf-8"))
-        return int(decoded.get("code", 200)) == 200
+        return isinstance(decoded, dict) and decoded.get("code") in (200, "200")
     except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
-        return True
+        return False
 
 
 def forward_existing_notify(raw_payload: str) -> None:
@@ -525,14 +545,18 @@ def handle_input_request(raw_payload: str) -> None:
         payload = json.loads(raw_payload)
     except (json.JSONDecodeError, TypeError):
         return
-    if payload.get("tool_name") != "request_user_input":
+    tool = payload.get("tool_name")
+    if tool not in ("request_user_input", "request_user_input_async"):
+        return
+    if payload.get("agent_id") or payload.get("agent_type") or payload.get("review_only"):
         return
     if not is_user_thread(event_thread_id(payload)):
         return
     key = event_key("input", payload)
     if not update_claim(key):
         return
-    if not send_bark("💬 等待回复", True, title=task_name(payload)):
+    body = "💬 有新问题" if tool == "request_user_input_async" else "💬 等待回复"
+    if not send_bark(body, True, title=task_name(payload)):
         update_claim(key, remove=True)
 
 

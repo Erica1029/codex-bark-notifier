@@ -4,7 +4,7 @@
 
 - Codex `notify` invokes the configured command and appends one JSON payload argument.
 - `PermissionRequest` Hook sends JSON on stdin and must not return an approval decision.
-- `PreToolUse` with the exact matcher `^request_user_input$` sends JSON on stdin before an interactive question card waits for the user.
+- `PreToolUse` with the Mac matcher `^request_user_input(_async)?$` or Windows matcher `^request_user_input$` sends JSON on stdin before an interactive question card waits for the user.
 - Bark failures are fail-open and never block Codex.
 - Notification bodies redact URLs and obvious token/password assignments.
 - Event deduplication uses available session/thread, turn, and tool identifiers.
@@ -17,7 +17,7 @@
 - It sends only when the metadata ID matches and `thread_source=user`, the turn ID is present, and `last-assistant-message` is non-empty.
 - Internal title generation has no persisted user session; guardian and spawned-agent sessions use `thread_source=subagent`. Both are silent.
 - Missing, malformed, unknown, or future incompatible metadata fails closed without a Bark alert.
-- Mid-turn reply reminders use the exact `request_user_input` tool name and require the Hook session ID to resolve to a persisted user thread.
+- Mid-turn reply reminders require a persisted user session. Mac users can also receive non-blocking `request_user_input_async` alerts. Both names must match exactly.
 - The deduplication identity includes `tool_use_id`, allowing a later question card in the same turn to alert once without duplicating the same tool call.
 
 ## Manual approval filter
@@ -52,6 +52,10 @@ The top-level active desktop state in `.codex-global-state.json` supplies `threa
 
 These are version-dependent local formats. No project state is written back. Do not include conversation titles, paths or prompts in Bark fields. Use `test-project` in a project directory for a path-based preview. Only a real turn has a thread assignment.
 
+### Mac first run
+
+The Finder launcher checks for Python 3.9 or newer and records the working interpreter in the generated commands. The installer uses local AppleScript dialogs with hidden input and a terminal fallback. An address is tested with one generic probe. The installer waits for both an explicit Bark success response and confirmation on the Mac. It then backs up existing files, writes the runtime and hooks with atomic replacements, and verifies a Keychain round trip. Secret data is sent to the macOS security utility through a pipe. An existing external notify array is saved locally for forwarding. Unsupported settings cause the installer to stop before editing.
+
 ## Icon caching
 
 - The package includes `assets/codex-icon.png`.
@@ -62,3 +66,4 @@ These are version-dependent local formats. No project state is written back. Do 
 
 - `scripts/build-release.py` uses explicit platform allowlists and creates separate macOS and Windows ZIPs under `dist/`.
 - ZIPs exclude caches, bytecode, local state, keys, and the other platform's installer.
+- The homepage links to the dedicated Mac archive. Rebuild with `python3 scripts/build-release.py --mac-download` before committing changes to packaged files. Tests compare extracted bytes to source, verify executable modes and simulate an install into an empty home.
