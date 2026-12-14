@@ -89,7 +89,9 @@ class MacBootstrap(unittest.TestCase):
                 sys.modules.pop("codex_bark", None)
                 sys.modules.pop("mac_config", None)
                 setup = load(installer)
-                self.assertTrue(Path(setup.notifier.__file__).is_relative_to(pkg))
+                # macOS may expose the same temporary directory under /var and /private/var.
+                self.assertTrue(Path(setup.notifier.__file__).samefile(installer.with_name("codex_bark.py")))
+                self.assertTrue(Path(sys.modules["mac_config"].__file__).samefile(installer.with_name("mac_config.py")))
                 with patch.object(setup, "dialog", side_effect=[FAKE_KEY, "收到并安装", None]), \
                         patch("urllib.request.urlopen") as http, \
                         patch.object(setup.notifier, "save_push_url", return_value=True):
