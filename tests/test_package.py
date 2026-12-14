@@ -57,7 +57,7 @@ def test_manifests() -> None:
     plugin = json.loads((PLUGIN / ".codex-plugin" / "plugin.json").read_text())
     market = json.loads((ROOT / ".agents" / "plugins" / "marketplace.json").read_text())
     assert plugin["name"] == "codex-bark-notifier"
-    assert plugin["version"] == "0.2.3"
+    assert plugin["version"] == "0.2.4"
     assert plugin["skills"] == "./skills/"
     assert market["name"] == "codex-bark-portable"
     entry = market["plugins"][0]
@@ -164,7 +164,9 @@ def test_manual_approval_filter_and_compact_copy() -> None:
         ]
     )
     assert runtime.reviewer_from_log_text(log, session) == "auto_review"
-    assert runtime.task_name({"cwd": "/tmp/My Project"}) == "My Project"
+    runtime.read_object = lambda path: {"electron-workspace-root-labels": {"/tmp/My Project": "Research"}}
+    runtime.database_projects = lambda *_: (None, [])
+    assert runtime.task_name({"cwd": "/tmp/My Project"}) == "Research"
     assert runtime.LEGACY_KEYCHAIN_SERVICE == "codex-bark"
 
     with tempfile.TemporaryDirectory() as temporary:
@@ -174,7 +176,7 @@ def test_manual_approval_filter_and_compact_copy() -> None:
         assert runtime.desktop_reviewer(session, [Path(temporary)]) == "auto_review"
 
     sent = []
-    runtime.send_bark = lambda body, urgent: sent.append((body, urgent)) or True
+    runtime.send_bark = lambda body, urgent, title: sent.append((title, body, urgent)) or True
     runtime.update_claim = lambda *_args, **_kwargs: True
     payload = {
         "session_id": session,
@@ -190,7 +192,7 @@ def test_manual_approval_filter_and_compact_copy() -> None:
 
     runtime.desktop_reviewer = lambda _session_id: "user"
     runtime.handle_permission_request(json.dumps(payload))
-    assert sent == [("⚠️「My Project」需要批准", True)]
+    assert sent == [("Research", "⚠️ 需要批准", True)]
 
     sent.clear()
     full_access_log = (
@@ -207,7 +209,11 @@ def test_manual_approval_filter_and_compact_copy() -> None:
 def test_compact_completion_copy() -> None:
     runtime = load_module("codex_bark_copy", PLUGIN / "scripts" / "codex_bark.py")
     sent = []
-    runtime.send_bark = lambda body, urgent: sent.append((body, urgent)) or True
+    runtime.read_object = lambda path: {
+        "thread-project-assignments": {"thread-1": {"projectId": "id", "projectKind": "local"}},
+        "local-projects": {"id": {"name": "Design Lab"}},
+    }
+    runtime.send_bark = lambda body, urgent, title: sent.append((title, body, urgent)) or True
     runtime.update_claim = lambda *_args, **_kwargs: True
     runtime.is_user_thread = lambda _thread_id: True
     base = {
@@ -217,12 +223,12 @@ def test_compact_completion_copy() -> None:
         "cwd": "/tmp/Payments",
     }
     runtime.handle_notify(json.dumps({**base, "last-assistant-message": "完成。"}))
-    assert sent == [("✅「Payments」已完成", False)]
+    assert sent == [("Design Lab", "✅ 已完成", False)]
     sent.clear()
     runtime.handle_notify(
         json.dumps({**base, "turn-id": "turn-2", "last-assistant-message": "请选择下一步？"})
     )
-    assert sent == [("💬「Payments」等待回复", True)]
+    assert sent == [("Design Lab", "💬 等待回复", True)]
 
     sent.clear()
     runtime.is_user_thread = lambda _thread_id: False
@@ -241,7 +247,11 @@ def test_compact_completion_copy() -> None:
 def test_input_request_filter() -> None:
     runtime = load_module("codex_bark_input", PLUGIN / "scripts" / "codex_bark.py")
     sent = []
-    runtime.send_bark = lambda body, urgent: sent.append((body, urgent)) or True
+    runtime.read_object = lambda path: {
+        "thread-project-assignments": {"thread-1": {"projectId": "id", "projectKind": "local"}},
+        "local-projects": {"id": {"name": "Research Team"}},
+    }
+    runtime.send_bark = lambda body, urgent, title: sent.append((title, body, urgent)) or True
     runtime.update_claim = lambda *_args, **_kwargs: True
     runtime.is_user_thread = lambda _thread_id: True
     payload = {
@@ -254,7 +264,7 @@ def test_input_request_filter() -> None:
     }
 
     runtime.handle_input_request(json.dumps(payload))
-    assert sent == [("💬「Eric AI Wiki」等待回复", True)]
+    assert sent == [("Research Team", "💬 等待回复", True)]
 
     sent.clear()
     runtime.handle_input_request(json.dumps({**payload, "tool_name": "Bash"}))
@@ -318,19 +328,23 @@ def test_macos_bark_form_contract() -> None:
     thread = threading.Thread(target=server.handle_request, daemon=True)
     thread.start()
     runtime.get_push_url = lambda: f"http://127.0.0.1:{server.server_port}/device-key"
-    runtime.icon_url = lambda: "http://192.0.2.1:8765/codex-icon.png"
+    runtime.read_object = lambda path: {"icon_url": "http://old-mac.local:8765/codex-icon.png"}
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    runtime.urllib.request.urlopen = opener.open
+    from unittest.mock import patch
     try:
-        assert runtime.send_bark("approval", True)
+        with patch.object(urllib.request, "urlopen", opener.open):
+            assert runtime.send_bark("⚠️ 需要批准", True, title="设计 · Project")
     finally:
         thread.join(timeout=3)
         server.server_close()
-    assert captured["title"] == ["Codex"]
+    assert captured["title"] == ["设计 · Project"]
+    assert captured["body"] == ["⚠️ 需要批准"]
+    assert captured["group"] == ["Codex"]
     assert captured["sound"] == ["healthnotification"]
     assert captured["level"] == ["timeSensitive"]
     assert captured["url"] == ["chatgpt://"]
-    assert captured["icon"] == ["http://192.0.2.1:8765/codex-icon.png"]
+    assert captured["icon"] == [runtime.CODEX_ICON_URL]
+    assert captured["icon"][0].startswith("https://raw.githubusercontent.com/")
 
 
 def test_release_archives() -> None:
@@ -338,13 +352,16 @@ def test_release_archives() -> None:
     import zipfile
 
     subprocess.run([sys.executable, str(ROOT / "scripts" / "build-release.py")], check=True)
-    version = "0.2.3"
+    version = "0.2.4"
     mac = ROOT / "dist" / f"Codex-Bark-Notifier-macOS-{version}.zip"
     windows = ROOT / "dist" / f"Codex-Bark-Notifier-Windows-{version}.zip"
     assert mac.is_file() and windows.is_file()
     with zipfile.ZipFile(mac) as archive:
         names = archive.namelist()
         assert any(name.endswith("install-macos.command") for name in names)
+        update = next(name for name in names if name.endswith("update-macos.command"))
+        assert archive.getinfo(update).external_attr >> 16 & 0o111
+        assert any(name.endswith("scripts/update-macos.py") for name in names)
         assert not any(name.endswith("install-windows.cmd") for name in names)
         assert not any("__pycache__" in name or name.endswith(".pyc") for name in names)
         assert archive.testzip() is None
@@ -352,6 +369,7 @@ def test_release_archives() -> None:
         names = archive.namelist()
         assert any(name.endswith("install-windows.cmd") for name in names)
         assert not any(name.endswith("install-macos.command") for name in names)
+        assert not any(name.endswith("update-macos.command") for name in names)
         assert archive.testzip() is None
 
 
@@ -373,7 +391,9 @@ def main() -> int:
     for test in tests:
         test()
         print(f"PASS {test.__name__}")
-    return 0
+    import unittest
+    extra = unittest.defaultTestLoader.discover(str(ROOT / "tests"), pattern="test_macos_*.py")
+    return 0 if unittest.TextTestRunner().run(extra).wasSuccessful() else 1
 
 
 if __name__ == "__main__":

@@ -9,10 +9,8 @@ import os
 import re
 import shlex
 import shutil
-import socket
 import subprocess
 import sys
-import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Tuple
@@ -106,11 +104,6 @@ def merge_hooks(root: Dict[str, Any], runtime: Path) -> Dict[str, Any]:
     return root
 
 
-def local_icon_url() -> str:
-    hostname = socket.gethostname().split(".")[0]
-    return f"http://{hostname}.local:8765/codex-icon.png"
-
-
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-icon-cache", action="store_true")
@@ -128,7 +121,6 @@ def main() -> int:
     runtime_target = target_dir / "codex_bark.py"
     icon_source = plugin_root / "assets" / "codex-icon.png"
     icon_target = target_dir / "codex-icon.png"
-    settings_path = target_dir / "settings.json"
     previous_notify = target_dir / "previous-notify.json"
     backup_dir = codex_home / "backups" / "codex-bark-notifier" / datetime.now().strftime("%Y%m%d-%H%M%S")
 
@@ -158,9 +150,6 @@ def main() -> int:
     if configured != 0:
         return configured
 
-    settings_path.write_text(json.dumps({"icon_url": local_icon_url()}), encoding="utf-8")
-    os.chmod(settings_path, 0o600)
-
     config = config_path.read_text(encoding="utf-8") if config_path.exists() else ""
     save_existing_notify(config, previous_notify)
     command = ["/usr/bin/python3", str(runtime_target), "notify"]
@@ -180,28 +169,10 @@ def main() -> int:
     subprocess.run(["/usr/bin/python3", str(runtime_target), "check"], check=False)
 
     if not args.skip_icon_cache:
-        print("Keep the iPhone and Mac on the same Wi-Fi for first icon cache.")
-        server = subprocess.Popen(
-            ["/usr/bin/python3", str(runtime_target), "serve-icon"],
-            stdin=subprocess.DEVNULL,
-        )
-        try:
-            time.sleep(1)
-            complete = subprocess.run(
-                ["/usr/bin/python3", str(runtime_target), "test-complete"]
-            ).returncode
-            approval = subprocess.run(
-                ["/usr/bin/python3", str(runtime_target), "test-approval"]
-            ).returncode
-            if complete or approval:
-                print("Test push failed; configuration remains installed.", file=sys.stderr)
-            input("After both alerts arrive and the Codex icon is visible, press Enter: ")
-        finally:
-            server.terminate()
-            try:
-                server.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                server.kill()
+        print("Bark will download the Codex icon using HTTPS. Check your iPhone for two test alerts.")
+        for mode in ("test-complete", "test-approval"):
+            if subprocess.run(["/usr/bin/python3", str(runtime_target), mode]).returncode:
+                print("Test request failed. Your configuration remains installed.")
 
     print("Setup complete.")
     print("1. Restart Codex and trust the PermissionRequest and PreToolUse Hooks.")

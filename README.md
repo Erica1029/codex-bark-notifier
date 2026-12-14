@@ -6,21 +6,29 @@
 [![Release](https://img.shields.io/github/v/release/Erica1029/codex-bark-notifier)](https://github.com/Erica1029/codex-bark-notifier/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+## Mac 已安装用户
+
+用本分支的 0.2.4 更新包，解压后双击 `update-macos.command`。它会备份旧脚本、保留已保存的 Bark 地址和现有 Hook，并发送一条图标测试。如果终端提示缺少中途提问 Hook，请按 [macOS 说明](docs/INSTALL-macOS.md) 完成安装。GitHub 的 Latest Release 可能仍是较早版本。
+
+Mac 通知第一行显示当前对话所属的桌面项目名，第二行显示状态。未识别到名称的通知使用 `Codex`。在项目外运行的测试也可能显示 `Codex`。请用真实项目中的一轮任务检查标题。
+
 ## 先准备好
 
 - iPhone：安装 Bark 与 ChatGPT，并允许 Bark 的横幅、声音和时效性通知。
 - 电脑：已安装并登录 Codex/ChatGPT 桌面 App。
 - Bark：在 App 的“服务器”页面复制完整推送 URL；只粘贴到安装器的隐藏输入框，不要发到聊天、Issue 或截图里。
 
-只想最快装好：到 [Releases](https://github.com/Erica1029/codex-bark-notifier/releases/latest) 下载对应系统的 ZIP，然后按下面 5 步操作。完整图文式步骤见 [macOS 安装说明](docs/INSTALL-macOS.md) 或 [Windows 安装说明](docs/INSTALL-Windows.md)。
+使用当前分支的源码压缩包，或在 [Releases](https://github.com/Erica1029/codex-bark-notifier/releases/latest) 选择已经发布的版本。详细步骤见 [macOS 安装说明](docs/INSTALL-macOS.md) 或 [Windows 安装说明](docs/INSTALL-Windows.md)。
 
 ## 通知效果
 
+下表展示 macOS 的通知正文。Windows 保持原有的项目名与状态合并格式。
+
 | 场景 | 文案 | 铃声 | 何时发送 |
 | --- | --- | --- | --- |
-| 任务完成 | `✅「项目名」已完成` | `paymentsuccess` | 真实用户任务的一轮已结束 |
-| 等待回复 | `💬「项目名」等待回复` | `healthnotification` | Codex 显示 `request_user_input` 交互问题 |
-| 人工批准 | `⚠️「项目名」需要批准` | `healthnotification` | 当前任务明确由人工 reviewer 审批 |
+| 任务完成 | `✅ 已完成` | `paymentsuccess` | 真实用户任务的一轮已结束 |
+| 等待回复 | `💬 等待回复` | `healthnotification` | Codex 显示 `request_user_input` 交互问题 |
+| 人工批准 | `⚠️ 需要批准` | `healthnotification` | 当前任务明确由人工 reviewer 审批 |
 
 批准通知严格服从 Codex 当前任务的权限设置：
 
@@ -54,7 +62,7 @@ Windows 使用当前用户的 DPAPI 加密保存 Bark URL，并在修改前备�
 1. 下载并解压名称以 `Codex-Bark-Notifier-macOS-` 开头的最新 ZIP。
 2. 双击 `install-macos.command`；若 macOS 阻止，右键选择“打开”。
 3. 在终端的隐藏输入提示中粘贴 Bark URL。
-4. 保持 iPhone 和 Mac 在同一 Wi-Fi，收到两条测试通知后按回车。
+4. 查看两条测试通知。iPhone 默认通过 HTTPS 获取 Codex 图标。
 5. 重启 Codex，并确认首次 `PermissionRequest` 和 `PreToolUse` Hook 信任。
 
 也可以在终端运行：
@@ -106,7 +114,7 @@ codex plugin add codex-bark-notifier@codex-bark-portable
 
 ## 更新或重装
 
-下载新版本并再次运行对应安装器即可。安装器会先把现有 `config.toml` 和 `hooks.json` 备份到 `~/.codex/backups/codex-bark-notifier/`，再更新通知程序；现有 Codex 权限模式保持不变。
+Mac 已安装用户可以先运行 `update-macos.command`。需要重新配置地址和注册 Hook 时，再运行完整安装器。安装器会先把现有 `config.toml` 和 `hooks.json` 备份到 `~/.codex/backups/codex-bark-notifier/`，再更新通知程序；现有 Codex 权限模式保持不变。
 
 ## 卸载
 
@@ -131,9 +139,9 @@ codex plugin add codex-bark-notifier@codex-bark-portable
 - Codex 当前公开 Hook 输入不包含最终 reviewer 结果。因此本项目用 Codex Desktop 本机日志中的当前任务 reviewer 做保守识别；如果桌面日志位置或格式变化，批准提醒会被静默抑制，而不会误报。
 - 交互回复提醒依赖 Codex 将内置 `request_user_input` 工具交给 `PreToolUse` Hook。若未信任该 Hook，或未来工具名称变化，会保持静默。
 - Codex 旧式 `notify` 事件不直接标注内部生成类型。本项目通过持久化 session 中的 `thread_source=user` 确认真实用户任务；未知或不兼容的来源会静默，不会猜测推送。
-- macOS 已完成本机端到端测试；Windows 脚本已完成静态与契约测试，仍需在真实 Windows 10/11 + Windows PowerShell 5.1 上验收。
+- macOS 0.2.4 已用模拟事件和本地测试端点验证。新版的锁屏显示和手机收件仍需实机确认。Windows 脚本保留 0.2.3 行为。
 - 官方未公开直接进入某个 Remote 待审批任务的深链，因此通知只打开 ChatGPT App。
-- 图标首次通过局域网临时服务缓存；手机和电脑需在同一 Wi-Fi。
+- macOS 默认通过 HTTPS 获取图标。Windows 安装和 Mac 可选的本地缓存模式需要同一 Wi-Fi。
 
 ## 开源声明
 

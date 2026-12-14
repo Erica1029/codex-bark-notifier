@@ -1,5 +1,11 @@
 # Decision Log
 
+## 2026-12-14
+
+- Prefer the current desktop thread assignment and sidebar label to folder heuristics. Use only read-only project metadata, with a generic Codex title if identification is uncertain.
+- Use the bundled icon from a stable public HTTPS URL by default. An existing iPhone's local icon cache cannot be assumed to exist on another iPhone.
+- Keep an update of the Mac notifier separate from the full setup that registers hooks. The updater can run without replacing the user's stored Bark URL.
+
 ## 2026-07-14
 
 - Treat legacy completion events as untrusted until their thread ID resolves to persisted `session_meta` with `thread_source=user`.

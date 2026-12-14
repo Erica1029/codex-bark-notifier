@@ -1,5 +1,10 @@
 # Project Log
 
+## 2026-12-14
+
+- Built the macOS 0.2.4 update on the 0.2.3 question-handler branch. Included the in-place updater, automatic project titles, optional local fallback labels, and HTTPS delivery of the existing icon.
+- Checked project matching, mock notification payloads, updater backups, missing hooks, plugin metadata and distribution ZIPs in a Linux environment. Device delivery, macOS Keychain access and iOS presentation still require an on-device check.
+
 ## 2026-07-14
 
 - Traced the missing Bark alert for a visible Codex question card to an uncovered `request_user_input` tool call; this is distinct from `PermissionRequest` and the legacy completion notifier.

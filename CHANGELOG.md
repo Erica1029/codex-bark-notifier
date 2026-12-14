@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4 - macOS update
+
+- Use the local Codex desktop project display name as the notification title for completion, reply and manual approval alerts. Fall back to Codex when the project is unknown.
+- Load the existing Codex icon over HTTPS on replacement iPhones. Keep local icon caching available on request.
+- Add an in-place macOS updater that backs up the runtime and preserves Keychain, configuration, permissions and hooks.
+- Preserve the exact interactive question handler from 0.2.3. Windows behavior is unchanged from 0.2.3.
+
 ## 0.2.3 - 2026-07-14
 
 - Added an exact `PreToolUse` hook for `request_user_input` so interactive Codex question cards send an immediate reply-needed alert.

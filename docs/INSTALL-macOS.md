@@ -1,95 +1,42 @@
-# macOS 安装说明
+# Mac 上的 Codex Bark 通知
 
-适用于 macOS 上已安装 Codex/ChatGPT 桌面 App、iPhone 上已安装 Bark 与 ChatGPT 的用户。整个过程通常只需要几分钟。
+## 已经能收到 Bark 通知
 
-## 1. 下载并解压
+1. 解压 0.2.4 更新包，双击 `update-macos.command`。也可以在解压目录的终端中运行 `/bin/zsh ./update-macos.command`。
+2. 等待一条图标测试通知。在项目外启动时，测试标题一般会显示 `Codex`。
+3. 在 Mac 的 Codex 侧栏选一个自定义过名称的项目，运行一条简单任务。核对 iPhone 通知第一行的项目名和第二行的状态。若系统要求重新确认 Hook，先核对通知器路径。
 
-1. 打开项目的 [Latest Release](https://github.com/Erica1029/codex-bark-notifier/releases/latest)。
-2. 下载名称以 `Codex-Bark-Notifier-macOS-` 开头的最新 ZIP。
-3. 双击 ZIP 解压。
+更新器会备份现有脚本，先自检再替换。它保留钥匙串、Codex 权限、现有 Hook 和其他通知器。若终端提示未发现交互提问 Hook，请按下面的完整安装步骤添加。更新器不会自动添加新的 Hook。
 
-不要从 Windows 包里复制脚本到 Mac；两个包的密钥保存方式不同。
+## 首次安装或补齐中途提问提醒
 
-## 2. 复制 Bark 推送 URL
+1. 在 Mac 双击 `install-macos.command`。
+2. 等终端显示 `Paste Bark push URL (input hidden)`，再在 iPhone 的 Bark 中选择「服务器列表 → api.day.app → 复制地址和 Key」。只在隐藏输入框粘贴完整 HTTPS 地址，按回车。
+3. 查看两条测试通知，完全退出并重启 Codex。核对并信任指向本机通知器的 `PermissionRequest` 和精确匹配 `request_user_input` 的 `PreToolUse`。
+4. 如需手机回复或批准，用同一账号与工作区在 ChatGPT Remote 中连接这台 Mac。Bark 通知只负责打开 ChatGPT。
 
-1. 在 iPhone 打开 Bark。
-2. 进入“服务器”页面。
-3. 复制以 `https://` 开头的完整推送 URL。
+安装器会备份 Codex 配置并更新通知挂接。它不会修改审批策略、审查人或沙盒模式。
 
-这个 URL 包含你的设备 key。不要把它发到聊天、GitHub Issue、截图或日志。
+## 名称和图标
 
-## 3. 运行安装器
+- **侧栏名称**　每次发送时，通知器会查询当前对话的桌面项目归属，并在必要时读取本机项目数据库和工作区标签。桌面端改名后，后续通知使用本机已保存的新名称。
+- **隐私**　项目名会出现在 Bark 服务和 iPhone 锁屏上。发送内容不含对话标题、正文、命令和本地路径。明确无项目或归属冲突时只显示 `Codex`。
+- **备用名称**　如果名称只存在于 ChatGPT 网页端，本程序无法直接同步。对于未匹配的本地项目，可双击 `extras/set-project-name.command`，选择项目文件夹并输入名称。映射保存在 `~/.codex/notifications/project-names.json`。桌面已识别的项目名称仍然优先。
+- **Codex 图标**　新 iPhone 通过 HTTPS 加载本仓库的 Codex 图标，首次下载后由 Bark 缓存。如果新通知还显示默认图标，请让手机和 Mac 连接同一个可信 Wi-Fi，双击 `extras/cache-icon.command`。此时会临时开启本地 8765 端口，只提供图标文件。看到新测试通知的图标后输入 `y`，直接回车可保留原设置。该操作结束后本地服务关闭。
 
-1. 在解压后的文件夹双击 `install-macos.command`。
-2. 如果 macOS 阻止运行，右键该文件，选择“打开”，再确认一次。
-3. 终端出现 `Paste Bark push URL (input hidden)` 后，粘贴 URL并按回车。输入不可见是正常的。
-4. 安装器会把 URL 存入 macOS Keychain，并备份现有 Codex 配置。
+## 验证与恢复
 
-也可以从终端运行：
-
-```bash
-./install-macos.command
-```
-
-## 4. 缓存 Codex 通知图标
-
-1. 保持 iPhone 与 Mac 连接同一 Wi-Fi。
-2. 安装器会短暂启动一个只提供 Codex 图标的本地服务。
-3. 等待 Bark 收到“任务完成”和“需要批准”两条测试通知。
-4. 确认通知显示 Codex 图标后，在 Mac 终端按回车；临时服务随即关闭。
-
-如果图标没出现，可先完成安装，之后重新运行安装器再试。通知功能不依赖图标缓存。
-
-## 5. 重启 Codex 并信任 Hook
-
-1. 完全退出并重新打开 Codex/ChatGPT 桌面 App。
-2. 首次出现 `PermissionRequest` 和 `PreToolUse` Hook 信任提示时，检查路径位于 `~/.codex/notifications/`，然后允许。
-3. 安装器不会改动 Approve for me、Full access、sandbox 或 reviewer 设置。
-
-## 6. 配对手机 Remote
-
-1. 在 Mac 的 Codex/ChatGPT 侧栏选择 `Set up Remote`。
-2. 在 ChatGPT 手机 App 使用相同账号和 workspace 完成配对。
-3. 确认手机 Remote 能看到这台 Mac 的任务。
-
-Bark 通知点击后只负责打开 ChatGPT；批准与回复在 ChatGPT Remote 中完成。
-
-## 7. 检查与测试
+下面的命令可在具体项目目录中运行。路径测试只检查目录匹配。真实任务还会检查对话对应的项目 ID。
 
 ```bash
 /usr/bin/python3 ~/.codex/notifications/codex_bark.py check
-/usr/bin/python3 ~/.codex/notifications/codex_bark.py test-complete
-/usr/bin/python3 ~/.codex/notifications/codex_bark.py test-approval
+/usr/bin/python3 ~/.codex/notifications/codex_bark.py test-project
 /usr/bin/python3 ~/.codex/notifications/codex_bark.py test-input
+/usr/bin/python3 ~/.codex/notifications/codex_bark.py test-approval
 ```
 
-- `test-complete` 应使用 `paymentsuccess`。
-- `test-approval` 应使用 `healthnotification`。
-- `test-input` 应使用 `healthnotification`。
-- 测试批准通知不代表 Codex 当前真的需要人工批准。
+如需换手机地址，运行 `/usr/bin/python3 ~/.codex/notifications/codex_bark.py configure`。请勿将完整地址发到聊天、截图或 GitHub。
 
-## 常见问题
+测试推送用于查看样式。中途提问依赖桌面端实际触发并信任相应 Hook。批准提醒仅在桌面日志明确识别为人工审核时触发，自动审查、Full Access 和未知审核状态保持静默。
 
-### 收到完成通知，但没有批准通知
-
-这是预期行为。Approve for me、Full access、自动审查或无法确认 reviewer 时都不会推送批准提醒。只有 Codex 真正在电脑上停下来等待人工点击时才提醒。
-
-### 新建聊天不应立即收到“已完成”
-
-0.2.2 起只对 `thread_source=user` 的真实任务推送完成或等待回复通知。内部聊天标题生成、guardian 和子代理回合会保持静默。
-
-### Codex 出现选项问题，Bark 没有提醒
-
-0.2.3 起通过 `PreToolUse` 精确捕获 `request_user_input`。确认已重启 Codex 并信任该 Hook；这类通知文案是“等待回复”，不是“需要批准”。
-
-### 点击通知只打开 ChatGPT 首页
-
-当前没有公开且稳定的单任务 Remote 深链。进入 ChatGPT 后点 `Remote` 查看对应任务。
-
-### Bark 没有声音
-
-到 iOS“设置 → 通知 → Bark”，开启声音与时效性通知，并检查手机未将 Bark 静音。
-
-### 想恢复安装前配置
-
-备份位于 `~/.codex/backups/codex-bark-notifier/`。关闭 Codex 后，用最近时间目录里的 `config.toml` 和 `hooks.json` 恢复，再重启 Codex。
+更新器在终端显示旧脚本的完整备份位置。若需恢复，退出 Codex，将对应时间的 `~/.codex/backups/codex-bark-notifier-runtime/<时间>/codex_bark.py` 复制回 `~/.codex/notifications/`，再重新打开 Codex。完整安装的配置备份另存于 `~/.codex/backups/codex-bark-notifier/`。如设置了 `CODEX_HOME`，请将上述路径中的 `~/.codex` 替换为对应目录。

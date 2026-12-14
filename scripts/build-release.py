@@ -29,9 +29,13 @@ PLATFORMS = {
     "macOS": [
         "docs/INSTALL-macOS.md",
         "install-macos.command",
+        "update-macos.command",
+        "extras/set-project-name.command",
+        "extras/cache-icon.command",
         "plugins/codex-bark-notifier/hooks/macos.json",
         "plugins/codex-bark-notifier/scripts/codex_bark.py",
         "plugins/codex-bark-notifier/scripts/setup-macos.py",
+        "plugins/codex-bark-notifier/scripts/update-macos.py",
     ],
     "Windows": [
         "docs/INSTALL-Windows.md",

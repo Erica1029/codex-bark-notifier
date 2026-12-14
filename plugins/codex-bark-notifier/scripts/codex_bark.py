@@ -11,21 +11,27 @@ import json
 import os
 import re
 import socket
+import sqlite3
 import subprocess
 import sys
+import tempfile
+import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import closing
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 
-CODEX_HOME = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
+CODEX_HOME = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
 BASE_DIR = CODEX_HOME / "notifications"
 ICON_FILE = BASE_DIR / "codex-icon.png"
 LEGACY_ICON_FILE = BASE_DIR / "icon" / "codex-icon.png"
 SETTINGS_FILE = BASE_DIR / "settings.json"
+FALLBACK_NAMES_FILE = BASE_DIR / "project-names.json"
 STATE_FILE = BASE_DIR / "state.json"
 PREVIOUS_NOTIFY_FILE = BASE_DIR / "previous-notify.json"
 KEYCHAIN_SERVICE = "codex-bark-notifier"
@@ -33,6 +39,10 @@ LEGACY_KEYCHAIN_SERVICE = "codex-bark"
 KEYCHAIN_ACCOUNT = "push-url"
 CHATGPT_URL = "chatgpt://"
 ICON_PORT = 8765
+CODEX_ICON_URL = (
+    "https://raw.githubusercontent.com/Erica1029/codex-bark-notifier/"
+    "v0.2.2/plugins/codex-bark-notifier/assets/codex-icon.png"
+)
 DESKTOP_LOG_ROOT = Path.home() / "Library" / "Logs" / "com.openai.codex"
 MANUAL_REVIEWER = "user"
 THREAD_ID_PATTERN = re.compile(
@@ -120,11 +130,151 @@ def clean_text(value: Any, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def as_dict(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def read_object(path: Path) -> dict:
+    try:
+        return as_dict(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError, RecursionError):
+        return {}
+
+
+def update_preference(path: Path, changes: dict) -> None:
+    """Preserve unrelated keys and refuse to overwrite damaged preferences."""
+    current = json.loads(path.read_text("utf-8")) if path.exists() else {}
+    if not isinstance(current, dict):
+        raise ValueError("原设置文件格式无效，未修改。")
+    current.update(changes)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False) as handle:
+        json.dump(current, handle, ensure_ascii=False, indent=2)
+    os.replace(handle.name, path)
+
+
+def display_name(value: Any) -> str:
+    """Use only the named project field. Never stringify arbitrary metadata."""
+    if not isinstance(value, str):
+        return ""
+    text = clean_text(value, 80)
+    if text.startswith(("/", "~/", "file:", "\\")) or re.match(r"^[a-zA-Z]:[\\/]", text):
+        return ""
+    return re.sub(r"[\x00-\x1f\x7f\ud800-\udfff]", "", text).strip()
+
+
+def local_path(value: Any) -> Optional[Path]:
+    if not isinstance(value, str) or not value.startswith("/") or "\0" in value:
+        return None
+    return Path(unicodedata.normalize("NFC", os.path.normpath(value)))
+
+
+def project_by_root(cwd: Any, *sources: list) -> Optional[str]:
+    """Use the deepest matching component boundary. Never guess between two labels."""
+    directory = local_path(cwd)
+    if directory is None:
+        return None
+    parents = {directory, *directory.parents}
+    matches = {}
+    for position, roots in enumerate(sources):
+        for path, name in roots:
+            root = local_path(path)
+            if root in parents and root.parent != root:
+                rank = (len(root.parts), -position)
+                matches.setdefault(rank, set()).add(display_name(name) or "Codex")
+    if not matches:
+        return None
+    names = matches[max(matches)]
+    return next(iter(names)) if len(names) == 1 else "Codex"
+
+
+def desktop_roots(state: dict) -> list:
+    roots = []
+    writable = as_dict(state.get("project-writable-roots"))
+    for project_id, project in as_dict(state.get("local-projects")).items():
+        name = as_dict(project).get("name")
+        for paths in (as_dict(project).get("rootPaths"), writable.get(project_id)):
+            if not isinstance(paths, list):
+                continue
+            for entry in paths:
+                if isinstance(entry, dict):
+                    if entry.get("kind", "local") != "local":
+                        continue
+                    entry = entry.get("path")
+                roots.append((entry, name))
+    return roots
+
+
+def database_projects(thread_id: str, state: dict) -> Tuple[Optional[str], list]:
+    """Read only assignment and root metadata from a live, possibly WAL-backed DB."""
+    home = Path(os.environ.get("CODEX_SQLITE_HOME") or CODEX_HOME).expanduser()
+    database = home / "state_5.sqlite"
+    try:
+        uri = database.absolute().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=0.10)) as db:
+            db.execute("PRAGMA query_only=ON")
+            db.execute("PRAGMA trusted_schema=OFF")
+            if thread_id:
+                row = db.execute(
+                    "SELECT p.id, p.name FROM threads t JOIN projects p ON t.project_id=p.id "
+                    "WHERE t.id=?", (thread_id,),
+                ).fetchone()
+                if row:
+                    server_id, name = row
+                    # A migrated desktop may retain its own ID and a newer sidebar label.
+                    hosts = as_dict(state.get("app-server-project-id-by-legacy-project-id-by-host"))
+                    mapping = as_dict(hosts.get(f"local:{CODEX_HOME.resolve()}"))
+                    projects = as_dict(state.get("local-projects"))
+                    labels = {display_name(as_dict(projects[key]).get("name"))
+                              for key, value in mapping.items() if value == server_id and key in projects}
+                    if labels:
+                        return (next(iter(labels)) if len(labels) == 1 else None) or "Codex", []
+                    return display_name(name) or "Codex", []
+            rows = db.execute(
+                "SELECT r.path, p.name FROM project_roots r JOIN projects p ON r.project_id=p.id"
+            ).fetchall()
+            return None, rows
+    except (sqlite3.Error, OSError, ValueError):
+        return None, []
+
+
 def task_name(payload: Dict[str, Any]) -> str:
-    cwd = str(payload.get("cwd") or "")
-    if cwd:
-        return clean_text(Path(cwd).name, 32) or "Codex"
-    return "Codex"
+    """Resolve the current sidebar label without using a chat title or directory basename."""
+    thread_id = event_thread_id(payload)
+    state = read_object(CODEX_HOME / ".codex-global-state.json")
+    # Only the top-level active account is in scope, never saved inactive accounts.
+    projectless = state.get("projectless-thread-ids")
+    if isinstance(projectless, list) and thread_id in projectless:
+        return "Codex"
+    host = as_dict(state.get("thread-project-membership-host-ids")).get(thread_id)
+    if host and host not in ("local", f"local:{CODEX_HOME.resolve()}"):
+        return "Codex"
+    assignments = as_dict(state.get("thread-project-assignments"))
+    if thread_id and thread_id in assignments:
+        assignment = assignments[thread_id]
+        if isinstance(assignment, str):
+            assignment = {"projectId": assignment}
+        project_id = as_dict(assignment).get("projectId")
+        if not isinstance(project_id, str) or not project_id or assignment.get("projectKind", "local") != "local":
+            return "Codex"
+        project = as_dict(state.get("local-projects")).get(project_id)
+        if project is not None:
+            return display_name(as_dict(project).get("name")) or "Codex"
+        # An unresolved explicit assignment must not silently switch to a different folder.
+        return database_projects(thread_id, state)[0] or "Codex"
+
+    assigned, db_roots = database_projects(thread_id, state)
+    if assigned:
+        return assigned
+    hint = as_dict(state.get("thread-workspace-root-hints")).get(thread_id)
+    current = desktop_roots(state)
+    legacy = list(as_dict(state.get("electron-workspace-root-labels")).items())
+    for directory in (hint, payload.get("cwd")):
+        match = project_by_root(directory, current, legacy, db_roots)
+        if match:
+            return match
+    # Optional, user-supplied labels for projects whose names are only visible on the web.
+    fallback = list(read_object(FALLBACK_NAMES_FILE).items())
+    return project_by_root(payload.get("cwd"), fallback) or "Codex"
 
 
 def needs_input(message: str) -> bool:
@@ -142,7 +292,7 @@ def needs_input(message: str) -> bool:
 
 
 def event_thread_id(payload: Dict[str, Any]) -> str:
-    return str(payload.get("session_id") or payload.get("thread-id") or "")
+    return str(payload.get("session_id") or payload.get("thread-id") or payload.get("thread_id") or "")
 
 
 def is_user_thread(thread_id: str, roots: Optional[list[Path]] = None) -> bool:
@@ -229,20 +379,16 @@ def desktop_reviewer(session_id: str, roots: Optional[list[Path]] = None) -> Opt
 def manual_approval_required(payload: Dict[str, Any]) -> bool:
     if str(payload.get("permission_mode") or "") in {"dontAsk", "bypassPermissions"}:
         return False
-    session_id = str(payload.get("session_id") or payload.get("thread-id") or "")
-    return desktop_reviewer(session_id) == MANUAL_REVIEWER
+    return desktop_reviewer(event_thread_id(payload)) == MANUAL_REVIEWER
 
 
-def icon_url() -> Optional[str]:
-    try:
-        data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-        value = str(data.get("icon_url") or "")
-        return value or None
-    except (OSError, json.JSONDecodeError, TypeError):
-        if active_icon_file().is_file():
-            hostname = socket.gethostname().split(".")[0]
-            return f"http://{hostname}.local:{ICON_PORT}/codex-icon.png"
-        return None
+def icon_url() -> str:
+    # An old phone's cached LAN URL is normally unreachable on a replacement phone.
+    # Only reuse the LAN cache after an explicit opt-in on this version.
+    data = read_object(SETTINGS_FILE)
+    if data.get("icon_source") == "lan" and isinstance(data.get("icon_url"), str):
+        return data["icon_url"] or CODEX_ICON_URL
+    return CODEX_ICON_URL
 
 
 def active_icon_file() -> Path:
@@ -251,7 +397,7 @@ def active_icon_file() -> Path:
 
 def event_key(prefix: str, payload: Dict[str, Any]) -> str:
     identity = {
-        "session": payload.get("session_id") or payload.get("thread-id"),
+        "session": event_thread_id(payload),
         "turn": payload.get("turn_id") or payload.get("turn-id"),
         "tool": payload.get("tool_name"),
         "tool_use": payload.get("tool_use_id") or payload.get("tool-use-id"),
@@ -290,22 +436,20 @@ def update_claim(key: str, remove: bool = False) -> bool:
     return claimed
 
 
-def send_bark(body: str, urgent: bool) -> bool:
+def send_bark(body: str, urgent: bool, title: str = "Codex", *, icon: str = "") -> bool:
     push_url = get_push_url()
     if not push_url:
         return False
     fields = {
-        "title": "Codex",
+        "title": title,
         "body": body,
+        "icon": icon or icon_url(),
         "group": "Codex",
         "sound": "healthnotification" if urgent else "paymentsuccess",
         "level": "timeSensitive" if urgent else "active",
         "isArchive": "1",
         "url": CHATGPT_URL,
     }
-    custom_icon = icon_url()
-    if custom_icon:
-        fields["icon"] = custom_icon
     request = urllib.request.Request(
         push_url,
         data=urllib.parse.urlencode(fields).encode("utf-8"),
@@ -357,11 +501,8 @@ def handle_notify(raw_payload: str) -> None:
         return
     task = task_name(payload)
     waiting = needs_input(clean_text(payload.get("last-assistant-message"), 180))
-    if waiting:
-        body = f"💬「{task}」等待回复"
-    else:
-        body = f"✅「{task}」已完成"
-    if not send_bark(body, waiting):
+    body = "💬 等待回复" if waiting else "✅ 已完成"
+    if not send_bark(body, waiting, title=task):
         update_claim(key, remove=True)
 
 
@@ -375,8 +516,7 @@ def handle_permission_request(raw_payload: str) -> None:
     key = event_key("permission", payload)
     if not update_claim(key):
         return
-    body = f"⚠️「{task_name(payload)}」需要批准"
-    if not send_bark(body, True):
+    if not send_bark("⚠️ 需要批准", True, title=task_name(payload)):
         update_claim(key, remove=True)
 
 
@@ -392,48 +532,78 @@ def handle_input_request(raw_payload: str) -> None:
     key = event_key("input", payload)
     if not update_claim(key):
         return
-    body = f"💬「{task_name(payload)}」等待回复"
-    if not send_bark(body, True):
+    if not send_bark("💬 等待回复", True, title=task_name(payload)):
         update_claim(key, remove=True)
 
 
-class QuietIconHandler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, _format: str, *args: object) -> None:
-        return
+def bonjour_name() -> str:
+    try:
+        name = subprocess.check_output(
+            ["/usr/sbin/scutil", "--get", "LocalHostName"],
+            text=True, timeout=2, stderr=subprocess.DEVNULL,
+        ).strip()
+        if re.fullmatch(r"[A-Za-z0-9-]+", name):
+            return name
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return socket.gethostname().split(".")[0]
 
 
-def serve_icon() -> int:
+def serve_icon(cache: bool = False) -> int:
     icon_file = active_icon_file()
-    if not icon_file.is_file():
+    if icon_file.is_symlink() or not icon_file.is_file():
         print(f"Missing icon: {ICON_FILE}", file=sys.stderr)
         return 1
-    os.chdir(icon_file.parent)
+    data = icon_file.read_bytes()
 
-    class IconHandler(QuietIconHandler):
-        def translate_path(self, path: str) -> str:
-            if urllib.parse.urlsplit(path).path == "/codex-icon.png":
-                return str(icon_file)
-            return str(icon_file.parent / "__not_found__")
+    class IconHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, _format: str, *args: object) -> None:
+            pass
 
-    server = http.server.ThreadingHTTPServer(("0.0.0.0", ICON_PORT), IconHandler)
-    print(f"Temporary icon server on port {ICON_PORT}; press Control-C to stop.")
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        server.server_close()
+        def do_GET(self) -> None:
+            if urllib.parse.urlsplit(self.path).path != "/codex-icon.png":
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    with http.server.ThreadingHTTPServer(("0.0.0.0", ICON_PORT), IconHandler) as server:
+        if not cache:
+            print(f"Temporary icon server on port {ICON_PORT}. Press Control-C to stop.")
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
+            return 0
+        hostname = bonjour_name()
+        address = f"http://{hostname}.local:{server.server_port}/codex-icon.png"
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            if not send_bark("局域网图标测试", False, icon=address):
+                print("请求失败，已保留原设置。")
+                return 1
+            if input("请查看新通知。看到 Codex 图标后输入 y 并回车，直接回车取消。").strip().lower() != "y":
+                return 0
+        finally:
+            server.shutdown()
+    update_preference(SETTINGS_FILE, {"icon_source": "lan", "icon_url": address})
+    print("后续通知使用这台手机已缓存的图标。")
     return 0
 
 
 def test_notification(kind: str) -> int:
     examples = {
-        "complete": ("✅「Bark 通知测试」已完成", False),
-        "approval": ("⚠️「Bark 通知测试」需要批准", True),
-        "input": ("💬「Bark 通知测试」等待回复", True),
+        "complete": ("✅ 已完成（测试）", False),
+        "approval": ("⚠️ 需要批准（测试）", True),
+        "input": ("💬 等待回复（测试）", True),
+        "project": ("✅ Codex 图标与项目名测试", False),
     }
     body, urgent = examples[kind]
-    if send_bark(body, urgent):
+    title = task_name({"cwd": os.getcwd()})
+    if send_bark(body, urgent, title=title):
         print(f"Sent {kind} test notification.")
         return 0
     print("Send failed. Run setup again and check network access.", file=sys.stderr)
@@ -442,7 +612,9 @@ def test_notification(kind: str) -> int:
 
 def self_test() -> int:
     assert normalize_push_url("https://api.day.app/abc/example") == "https://api.day.app/abc"
-    assert task_name({"cwd": "/tmp/Codex-Bark-Notifier"}) == "Codex-Bark-Notifier"
+    assert project_by_root("/demo/work", [("/demo", "My Project")]) == "My Project"
+    assert project_by_root("/demo-private", [("/demo", "Project")]) is None
+    assert CODEX_ICON_URL.startswith("https://") and CODEX_ICON_URL.endswith("/codex-icon.png")
     assert needs_input("请选择下一步？")
     assert not needs_input("任务已经完成。")
     sample = (
@@ -475,19 +647,34 @@ def main() -> int:
             return configure_keychain()
         if mode == "serve-icon":
             return serve_icon()
+        if mode == "cache-icon":
+            return serve_icon(cache=True)
+        if mode == "set-fallback":
+            folder = Path.cwd()
+            if folder == Path.home() or folder.parent == folder:
+                print("请选择具体项目文件夹。")
+                return 1
+            print("侧栏没有提供项目名时，通知将使用你输入的名字。此操作不会重命名文件夹。")
+            name = display_name(input("请输入备用名称，直接回车取消。"))
+            if not name:
+                return 0
+            update_preference(FALLBACK_NAMES_FILE, {str(folder): name})
+            print("备用名称已保存。将发送一条测试通知，已识别的桌面项目名仍优先。")
+            return test_notification("project")
         if mode == "test-complete":
             return test_notification("complete")
         if mode == "test-approval":
             return test_notification("approval")
         if mode == "test-input":
             return test_notification("input")
+        if mode == "test-project":
+            return test_notification("project")
         if mode == "self-test":
             return self_test()
         if mode == "check":
             print("Bark secret:", "configured" if get_push_url() else "missing or invalid")
-            print("Codex icon:", "ready" if active_icon_file().is_file() else "missing")
-            if icon_url():
-                print("Icon URL:", icon_url())
+            print("Codex icon:", "HTTPS" if icon_url() == CODEX_ICON_URL else "LAN cache")
+            print("Project label for this directory:", task_name({"cwd": os.getcwd()}))
             return 0
         print(f"Unknown mode: {mode}", file=sys.stderr)
         return 2

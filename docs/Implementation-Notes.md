@@ -8,7 +8,7 @@
 - Bark failures are fail-open and never block Codex.
 - Notification bodies redact URLs and obvious token/password assignments.
 - Event deduplication uses available session/thread, turn, and tool identifiers.
-- Notification copy is limited to the project-directory name and one status phrase.
+- Notification copy is limited to the project label and one status phrase. Windows retains its original directory-based label.
 
 ## Completion and reply filter
 
@@ -46,11 +46,17 @@
 - Existing notify forwarding uses a protected JSON command-array file.
 - Reviewer lookup uses `~/Library/Logs/com.openai.codex`; `CODEX_BARK_LOG_ROOT` can override the root for diagnostics.
 
+### macOS project display names
+
+The top-level active desktop state in `.codex-global-state.json` supplies `thread-project-assignments` and `local-projects`. The thread ID in a completion event and the session ID in a Hook follow the same lookup. With no active assignment, a read-only connection to `state_5.sqlite` under `CODEX_SQLITE_HOME` or `CODEX_HOME` checks the thread's project and project roots. Matching also considers workspace hints, named roots and legacy desktop labels. A local mapping can supply a missing name. Unassigned threads and ambiguous matches use `Codex`.
+
+These are version-dependent local formats. No project state is written back. Do not include conversation titles, paths or prompts in Bark fields. Use `test-project` in a project directory for a path-based preview. Only a real turn has a thread assignment.
+
 ## Icon caching
 
 - The package includes `assets/codex-icon.png`.
-- Setup temporarily serves the icon on TCP port 8765 to the local network and sends one Bark test.
-- Bark caches the icon by URL; the temporary server then stops.
+- macOS uses the unchanged icon from the v0.2.2 asset over HTTPS. Bark caches this URL independently on each iPhone. No LAN service runs during a routine Mac update or install.
+- The optional macOS cache helper temporarily serves only the icon on port 8765. The user confirms the new icon before the helper saves a LAN preference. Windows retains its original setup flow.
 
 ## Release build
 
